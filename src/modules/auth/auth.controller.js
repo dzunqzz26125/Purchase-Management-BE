@@ -101,10 +101,30 @@ export const loginAuth = handleAsync(async (req, res, next) => {
     maxAge: 15 * 24 * 60 * 60 * 1000,
   })
 
-  res.status(201).json({
+  res.status(200).json({
     success: true,
-    statusCode: 201,
+    statusCode: 200,
     message: "Đăng nhập thành công",
-    data: {accessToken, existUser},
+    data: { accessToken, user: existUser },
+  });
+});
+
+export const getMe = handleAsync(async (req, res) => {
+  res.status(200).json({
+    success: true,
+    statusCode: 200,
+    message: "Lấy thông tin người dùng thành công",
+    data: req.user,
+  });
+});
+
+export const logoutAuth = handleAsync(async (req, res) => {
+  res.clearCookie("accessToken");
+  res.clearCookie("refreshToken");
+  res.status(200).json({
+    success: true,
+    statusCode: 200,
+    message: "Đăng xuất thành công",
+    data: null,
   });
 });

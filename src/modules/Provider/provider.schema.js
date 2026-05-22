@@ -2,9 +2,15 @@ import z from "zod";
 
 export const providerCreateSchema = z.object({
   name: z.string().trim().min(2).max(100),
-  phone: z.string().trim().optional(),
-  email: z.string().email().optional(),
+  phone: z
+    .string()
+    .trim()
+    .regex(/^[0-9]{9,12}$/, "Phone must be 9-12 digits")
+    .optional()
+    .or(z.literal("")),
+  email: z.string().email().optional().or(z.literal("")),
   address: z.string().trim().max(200).optional(),
+  note: z.string().trim().max(200).optional(),
 });
 
 export const providerUpdateSchema = providerCreateSchema

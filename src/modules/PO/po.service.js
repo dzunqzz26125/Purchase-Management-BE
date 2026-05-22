@@ -1,0 +1,181 @@
+import mongoose from "mongoose";
+import createError from "../../common/utils/createError.js";
+import { generateBatchCode } from "../../common/utils/generateCode.js";
+import { Product } from "../product/product.model.js";
+import { Provider } from "../Provider/provider.model.js";
+import { StockHistory } from "../Stock history/stohis.model.js";
+import { PurchaseOrder } from "./po.model.js";
+
+const activeFilter = { deletedAt: null };
+
+const calcItems = (items) =>
+  items.map((item) => {
+    const total = item.qtyOrdered * item.costPrice;
+    return {
+      productId: item.productId,
+      qtyOrdered: item.qtyOrdered,
+      qtyReceived: 0,
+      costPrice: item.costPrice,
+      total,
+    };
+  });
+
+export const createPurchaseOrder = async (body, userId) => {
+  const provider = await Provider.findOne({
+    _id: body.providerId,
+    ...activeFilter,
+  });
+  if (!provider) throw createError(404, "Provider not found");
+
+  const productIds = body.items.map((i) => i.productId);
+  const products = await Product.find({
+    _id: { $in: productIds },
+    ...activeFilter,
+  });
+
+  if (products.length !== productIds.length) {
+    throw createError(400, "One or more products not found");
+  }
+
+  const items = calcItems(body.items);
+  const expectedTotal = items.reduce((sum, i) => sum + i.total, 0);
+  const paidAmount = body.paidAmount || 0;
+
+  if (paidAmount > expectedTotal) {
+    throw createError(400, "paidAmount cannot exceed order total");
+  }
+
+  const debtAmount = expectedTotal - paidAmount;
+
+  return PurchaseOrder.create({
+    batchCode: (body.batchCode || generateBatchCode()).toUpperCase(),
+    providerId: body.providerId,
+    items,
+    expectedTotal,
+    actualTotal: expectedTotal,
+    difference: 0,
+    paidAmount,
+    debtAmount,
+    note: body.note,
+    createdBy: userId,
+    status: "created",
+  });
+};
+
+export const completePurchaseOrder = async (poId, body, userId) => {
+  const session = await mongoose.startSession();
+  session.startTransaction();
+
+  try {
+    const po = await PurchaseOrder.findOne({
+      _id: poId,
+      ...activeFilter,
+      status: { $in: ["created", "checking"] },
+    }).session(session);
+
+    if (!po) throw createError(404, "Purchase order not found or already completed");
+
+    const receiveMap = new Map(
+      body.items.map((i) => [i.productId.toString(), i.qtyReceived]),
+    );
+
+    let actualTotal = 0;
+
+    for (const item of po.items) {
+      const key = item.productId.toString();
+      const qtyReceived =
+        receiveMap.has(key) ? receiveMap.get(key) : item.qtyOrdered;
+
+      if (qtyReceived > item.qtyOrdered) {
+        throw createError(
+          400,
+          `qtyReceived exceeds qtyOrdered for product ${key}`,
+        );
+      }
+
+      item.qtyReceived = qtyReceived;
+      item.total = qtyReceived * item.costPrice;
+      actualTotal += item.total;
+
+      if (qtyReceived <= 0) continue;
+
+      const product = await Product.findOneAndUpdate(
+        { _id: item.productId, ...activeFilter },
+        { $inc: { stock: qtyReceived } },
+        { new: true, session },
+      );
+
+      if (!product) throw createError(404, "Product not found during receive");
+
+      const before = product.stock - qtyReceived;
+
+      await StockHistory.create(
+        [
+          {
+            productId: item.productId,
+            type: "import",
+            qty: qtyReceived,
+            before,
+            after: product.stock,
+            referenceType: "purchase",
+            referenceId: po._id,
+            batchCode: po.batchCode,
+            note: `Nhập kho từ PO ${po.batchCode}`,
+            createdBy: userId,
+          },
+        ],
+        { session },
+      );
+    }
+
+    const paidAmount =
+      body.paidAmount !== undefined ? body.paidAmount : po.paidAmount;
+    const debtAmount = Math.max(0, actualTotal - paidAmount);
+
+    if (paidAmount > actualTotal) {
+      throw createError(400, "paidAmount cannot exceed actualTotal");
+    }
+
+    po.actualTotal = actualTotal;
+    po.difference = actualTotal - po.expectedTotal;
+    po.paidAmount = paidAmount;
+    po.debtAmount = debtAmount;
+    po.status = "completed";
+    po.checkedBy = userId;
+    po.completedAt = new Date();
+    await po.save({ session });
+
+    if (debtAmount > 0) {
+      await Provider.findByIdAndUpdate(
+        po.providerId,
+        { $inc: { debt: debtAmount } },
+        { session },
+      );
+    }
+
+    await session.commitTransaction();
+    return po;
+  } catch (err) {
+    await session.abortTransaction();
+    throw err;
+  } finally {
+    session.endSession();
+  }
+};
+
+export const listPurchaseOrders = async (query = {}) => {
+  return PurchaseOrder.find({ ...activeFilter, ...query })
+    .populate("providerId", "name phone debt")
+    .populate("createdBy", "name email")
+    .sort({ createdAt: -1 });
+};
+
+export const getPurchaseOrderById = async (id) => {
+  const po = await PurchaseOrder.findOne({ _id: id, ...activeFilter })
+    .populate("providerId", "name phone debt email")
+    .populate("items.productId", "name sku stock unit")
+    .populate("createdBy", "name email");
+
+  if (!po) throw createError(404, "Purchase order not found");
+  return po;
+};

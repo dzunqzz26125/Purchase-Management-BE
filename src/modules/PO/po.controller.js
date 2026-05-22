@@ -1,106 +1,117 @@
 import createResponse from "../../common/utils/createResponse.js";
 import handleAsync from "../../common/utils/handleAsync.js";
 import { PurchaseOrder } from "./po.model.js";
+import * as poService from "./po.service.js";
+
+const activeFilter = { deletedAt: null };
 
 export const createPurchaseOrder = handleAsync(async (req, res) => {
-  const purchaseOrder = await PurchaseOrder.create(req.body);
+  const purchaseOrder = await poService.createPurchaseOrder(
+    req.body,
+    req.user._id,
+  );
   res
     .status(201)
     .json(
-      createResponse(
-        true,
-        201,
-        "Purchase order created successfully",
-        purchaseOrder,
-      ),
+      createResponse(true, 201, "Tạo đơn nhập thành công", purchaseOrder),
     );
 });
 
 export const getPurchaseOrders = handleAsync(async (req, res) => {
-  const purchaseOrders = await PurchaseOrder.find();
+  const purchaseOrders = await poService.listPurchaseOrders();
   res
     .status(200)
     .json(
       createResponse(
         true,
         200,
-        "Purchase orders retrieved successfully",
+        "Lấy danh sách đơn nhập thành công",
         purchaseOrders,
       ),
     );
 });
 
 export const getPurchaseOrderDetail = handleAsync(async (req, res) => {
-  const purchaseOrder = await PurchaseOrder.findById(req.params.id);
-  if (!purchaseOrder) {
-    return res
-      .status(404)
-      .json(createResponse(false, 404, "Purchase order not found"));
-  }
+  const purchaseOrder = await poService.getPurchaseOrderById(req.params.id);
   res
     .status(200)
     .json(
       createResponse(
         true,
         200,
-        "Purchase order retrieved successfully",
+        "Lấy chi tiết đơn nhập thành công",
         purchaseOrder,
       ),
     );
 });
 
 export const updatePurchaseOrder = handleAsync(async (req, res) => {
-  const purchaseOrder = await PurchaseOrder.findByIdAndUpdate(
+  const purchaseOrder = await PurchaseOrder.findOneAndUpdate(
+    { _id: req.params.id, ...activeFilter, status: { $ne: "completed" } },
+    req.body,
+    { new: true, runValidators: true },
+  );
+
+  if (!purchaseOrder) {
+    return res
+      .status(404)
+      .json(createResponse(false, 404, "Không tìm thấy đơn nhập"));
+  }
+
+  res
+    .status(200)
+    .json(
+      createResponse(true, 200, "Cập nhật đơn nhập thành công", purchaseOrder),
+    );
+});
+
+export const completePurchaseOrder = handleAsync(async (req, res) => {
+  const purchaseOrder = await poService.completePurchaseOrder(
     req.params.id,
     req.body,
-    {
-      new: true,
-    },
+    req.user._id,
   );
   res
     .status(200)
     .json(
-      createResponse(
-        true,
-        200,
-        "Purchase order updated successfully",
-        purchaseOrder,
-      ),
+      createResponse(true, 200, "Nhập kho thành công", purchaseOrder),
     );
 });
 
 export const softDeletePurchaseOrder = handleAsync(async (req, res) => {
-  const purchaseOrder = await PurchaseOrder.findByIdAndUpdate(
-    req.params.id,
+  const purchaseOrder = await PurchaseOrder.findOneAndUpdate(
+    { _id: req.params.id, ...activeFilter },
     { deletedAt: new Date() },
     { new: true },
   );
+
+  if (!purchaseOrder) {
+    return res
+      .status(404)
+      .json(createResponse(false, 404, "Không tìm thấy đơn nhập"));
+  }
+
   res
     .status(200)
-    .json(
-      createResponse(
-        true,
-        200,
-        "Purchase order soft deleted successfully",
-        purchaseOrder,
-      ),
-    );
+    .json(createResponse(true, 200, "Xóa đơn nhập thành công", purchaseOrder));
 });
 
 export const restorePurchaseOrder = handleAsync(async (req, res) => {
-  const purchaseOrder = await PurchaseOrder.findByIdAndUpdate(
-    req.params.id,
+  const purchaseOrder = await PurchaseOrder.findOneAndUpdate(
+    { _id: req.params.id, deletedAt: { $ne: null } },
     { deletedAt: null },
     { new: true },
   );
+
+  if (!purchaseOrder) {
+    return res
+      .status(404)
+      .json(createResponse(false, 404, "Không tìm thấy đơn nhập đã xóa"));
+  }
+
   res
     .status(200)
     .json(
-      createResponse(
-        true,
-        200,
-        "Purchase order restored successfully",
-        purchaseOrder,
-      ),
+      createResponse(true, 200, "Khôi phục đơn nhập thành công", purchaseOrder),
     );
 });

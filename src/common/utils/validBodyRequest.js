@@ -1,3 +1,4 @@
+import { ZodError } from "zod";
 import createError from "./createError.js";
 
 const validBodyRequest = (schema) => (req, res, next) => {
@@ -6,13 +7,16 @@ const validBodyRequest = (schema) => (req, res, next) => {
     req.body = data;
     next();
   } catch (error) {
-    if (error.errors && Array.isArray(error.errors)) {
-      const allMessages = error.errors
-        .map((err) => err.path + ": " + err.message)
+    if (error instanceof ZodError) {
+      const allMessages = error.issues
+        .map((issue) => {
+          const field = issue.path?.length ? issue.path.join(".") : "body";
+          return `${field}: ${issue.message}`;
+        })
         .join("; ");
-      return next(createError(400, allMessages));
+      return next(createError(400, allMessages || "Dữ liệu không hợp lệ"));
     }
-    return next(createError(400, "Invalid request"));
+    return next(createError(400, error.message || "Dữ liệu không hợp lệ"));
   }
 };
 

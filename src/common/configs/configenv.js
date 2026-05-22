@@ -14,6 +14,8 @@ export const configenv = {
   NODE_ENV: readEnv("NODE_ENV", "development"),
   PORT: process.env.PORT || 3000,
   FE_PORT: readEnv("FE_PORT", "*"),
+  /** Danh sách origin FE thêm, cách nhau bởi dấu phẩy */
+  FE_ORIGINS: readEnv("FE_ORIGINS", ""),
   MONGODB_URI: readEnv("MONGODB_URI"),
   JWT_SECRET: readEnv("JWT_SECRET"),
   JWT_REFRESH_SECRET: readEnv("JWT_REFRESH_SECRET"),

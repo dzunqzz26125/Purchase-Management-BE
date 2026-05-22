@@ -10,15 +10,13 @@ export const createProvider = handleAsync(async (req, res) => {
 });
 
 export const getProviders = handleAsync(async (req, res) => {
-  const providers = await Provider.find({ deletedAt: null });
-
-  const filter = req.query.includeDeleted === "true" ? {} : { deletedAt: null };
-
-  const deletedProviders = await Provider.find(filter);
+  const filter =
+    req.query.includeDeleted === "true" ? {} : { deletedAt: null };
+  const providers = await Provider.find(filter).sort({ createdAt: -1 });
   res
     .status(200)
     .json(
-      createResponse(true, 200, "Providers retrieved successfully", providers),
+      createResponse(true, 200, "Lấy danh sách nhà cung cấp thành công", providers),
     );
 });
 
@@ -82,7 +80,7 @@ export const softDeleteProvider = handleAsync(async (req, res) => {
 
 export const restoreProvider = handleAsync(async (req, res) => {
   const provider = await Provider.findOneAndUpdate(
-    { _id: req.params.id, deletedAt: null },
+    { _id: req.params.id, deletedAt: { $ne: null } },
     { deletedAt: null },
     { new: true },
   );

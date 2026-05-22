@@ -2,7 +2,6 @@ import mongoose, { Schema } from "mongoose";
 
 const PurchaseOrderSchema = new Schema(
   {
-    // lô hàng nhập, có thể dùng để theo dõi nhiều PO cùng lúc nếu cùng lô hàng
     batchCode: {
       type: String,
       required: true,
@@ -11,89 +10,46 @@ const PurchaseOrderSchema = new Schema(
       trim: true,
       index: true,
     },
-
     providerId: {
       type: Schema.Types.ObjectId,
-      ref: "Supplier",
+      ref: "Provider",
       required: true,
+      index: true,
     },
-
     items: [
       {
         productId: {
           type: Schema.Types.ObjectId,
-          ref: "Product",
+          ref: "products",
           required: true,
         },
-
-        qtyOrdered: {
-          type: Number,
-          required: true,
-          min: 1,
-        },
-
-        qtyReceived: {
-          type: Number,
-          required: true,
-          min: 0,
-        },
-
-        costPrice: {
-          type: Number,
-          required: true,
-          min: 0,
-        },
-
-        total: {
-          type: Number,
-          required: true,
-          min: 0,
-        },
+        qtyOrdered: { type: Number, required: true, min: 1 },
+        qtyReceived: { type: Number, required: true, min: 0, default: 0 },
+        costPrice: { type: Number, required: true, min: 0 },
+        total: { type: Number, required: true, min: 0 },
       },
     ],
-
-    // tổng giá trị đặt hàng theo PO
-    expectedTotal: {
-      type: Number,
-      required: true,
-      min: 0,
-    },
-
-    // tổng sau khi kiểm
-    actualTotal: {
-      type: Number,
-      required: true,
-      min: 0,
-    },
-
-    difference: { type: Number, default: 0 }, // actualTotal - expectedTotal
-
+    expectedTotal: { type: Number, required: true, min: 0 },
+    actualTotal: { type: Number, required: true, min: 0 },
+    difference: { type: Number, default: 0 },
+    paidAmount: { type: Number, default: 0, min: 0 },
+    debtAmount: { type: Number, default: 0, min: 0 },
     status: {
       type: String,
-      enum: ["created", "checking", "completed"],
+      enum: ["created", "checking", "completed", "cancelled"],
       default: "created",
-      required: true,
+      index: true,
     },
-
-    createdBy: {
-      type: Schema.Types.ObjectId,
-      ref: "User",
-      required: true,
-    },
-
-    checkedBy: {
-      type: Schema.Types.ObjectId,
-      ref: "User",
-      default: null,
-    },
-
+    note: { type: String, trim: true, maxlength: 500 },
+    createdBy: { type: Schema.Types.ObjectId, ref: "User", required: true },
+    checkedBy: { type: Schema.Types.ObjectId, ref: "User", default: null },
     completedAt: { type: Date },
+    deletedAt: { type: Date, default: null },
   },
-  {
-    timestamps: true,
-    versionKey: false,
-  },
+  { timestamps: true, versionKey: false },
 );
+
+PurchaseOrderSchema.index({ deletedAt: 1, status: 1, createdAt: -1 });
 
 export const PurchaseOrder = mongoose.model(
   "PurchaseOrder",

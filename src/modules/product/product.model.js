@@ -4,8 +4,9 @@ const productSchema = new Schema(
   {
     sku: {
       type: String,
+      required: true,
       unique: true,
-    }, // Mã sản phẩm
+    },
     name: {
       type: String,
       required: true,
@@ -13,38 +14,50 @@ const productSchema = new Schema(
     categoryId: {
       type: Schema.Types.ObjectId,
       ref: "Category",
+      required: true,
     },
     unit: {
       type: String,
       required: true,
-    }, // đơn vị tính: hộp, chai, kg...
+    },
     costPrice: {
       type: Number,
       required: true,
-    }, // giá vốn hiện tại
+      min: 0,
+    },
     sellPrice: {
       type: Number,
       required: true,
-    }, // giá bán hiện tại
+      min: 0,
+    },
     stock: {
       type: Number,
       required: true,
-    }, // tồn kho thực tại
+      min: 0,
+    },
     minStock: {
       type: Number,
-    }, // cảnh báo hết hàng
+      min: 0,
+    },
     images: [
       {
         url: String,
         alt: String,
       },
     ],
-    createdAt: Date,
+    deletedAt: {
+      type: Date,
+      default: null,
+    },
   },
   {
     timestamps: true,
     versionKey: false,
   },
 );
+
+productSchema.index({ deletedAt: 1, categoryId: 1 });
+productSchema.index({ sku: 1 });
+productSchema.index({ stock: 1 });
 
 export const Product = mongoose.model("products", productSchema);

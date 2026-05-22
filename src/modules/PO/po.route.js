@@ -1,5 +1,7 @@
 import { Router } from "express";
+import validBodyRequest from "../../common/utils/validBodyRequest.js";
 import {
+  completePurchaseOrder,
   createPurchaseOrder,
   getPurchaseOrderDetail,
   getPurchaseOrders,
@@ -7,13 +9,31 @@ import {
   softDeletePurchaseOrder,
   updatePurchaseOrder,
 } from "./po.controller.js";
+import {
+  purchaseOrderCreateSchema,
+  purchaseOrderReceiveSchema,
+  purchaseOrderUpdateSchema,
+} from "./po.schema.js";
 
 const purchaseOrderRouter = Router();
 
-purchaseOrderRouter.post("/", createPurchaseOrder);
+purchaseOrderRouter.post(
+  "/",
+  validBodyRequest(purchaseOrderCreateSchema),
+  createPurchaseOrder,
+);
 purchaseOrderRouter.get("/", getPurchaseOrders);
 purchaseOrderRouter.get("/:id", getPurchaseOrderDetail);
-purchaseOrderRouter.patch("/:id", updatePurchaseOrder);
+purchaseOrderRouter.post(
+  "/:id/complete",
+  validBodyRequest(purchaseOrderReceiveSchema),
+  completePurchaseOrder,
+);
+purchaseOrderRouter.patch(
+  "/:id",
+  validBodyRequest(purchaseOrderUpdateSchema),
+  updatePurchaseOrder,
+);
 purchaseOrderRouter.delete("/:id", softDeletePurchaseOrder);
 purchaseOrderRouter.patch("/restore/:id", restorePurchaseOrder);
 

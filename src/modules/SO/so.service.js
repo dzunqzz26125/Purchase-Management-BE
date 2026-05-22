@@ -1,0 +1,147 @@
+import mongoose from "mongoose";
+import createError from "../../common/utils/createError.js";
+import { generateOrderCode } from "../../common/utils/generateCode.js";
+import { Customer } from "../customer/customer.model.js";
+import { Product } from "../product/product.model.js";
+import { StockHistory } from "../Stock history/stohis.model.js";
+import { SalesOrder } from "./so.model.js";
+
+const activeFilter = { deletedAt: null };
+
+const paymentStatusFromAmounts = (grandTotal, paidAmount) => {
+  if (paidAmount <= 0) return "unpaid";
+  if (paidAmount >= grandTotal) return "paid";
+  return "partial";
+};
+
+export const createSalesOrder = async (body, userId) => {
+  const session = await mongoose.startSession();
+  session.startTransaction();
+
+  try {
+    let customerName = body.customerName;
+    let customerPhone = body.customerPhone;
+    let customerId = body.customerId || null;
+
+    if (customerId) {
+      const customer = await Customer.findOne({
+        _id: customerId,
+        ...activeFilter,
+      }).session(session);
+      if (!customer) throw createError(404, "Customer not found");
+      customerName = customer.name;
+      customerPhone = customer.phone;
+    }
+
+    const items = body.items.map((item) => ({
+      productId: item.productId,
+      qty: item.qty,
+      price: item.price,
+      total: item.qty * item.price,
+    }));
+
+    const grandTotal = items.reduce((sum, i) => sum + i.total, 0);
+    const paidAmount = body.paidAmount || 0;
+
+    if (paidAmount > grandTotal) {
+      throw createError(400, "paidAmount cannot exceed grandTotal");
+    }
+
+    const debtAmount = grandTotal - paidAmount;
+
+    const orderId = new mongoose.Types.ObjectId();
+
+    for (const item of items) {
+      const product = await Product.findOne({
+        _id: item.productId,
+        ...activeFilter,
+      }).session(session);
+
+      if (!product) throw createError(404, "Product not found");
+
+      if (product.stock < item.qty) {
+        throw createError(
+          400,
+          `Insufficient stock for ${product.name} (available: ${product.stock})`,
+        );
+      }
+
+      const before = product.stock;
+      product.stock -= item.qty;
+      await product.save({ session });
+
+      await StockHistory.create(
+        [
+          {
+            productId: item.productId,
+            type: "export",
+            qty: item.qty,
+            before,
+            after: product.stock,
+            referenceType: "sale",
+            referenceId: orderId,
+            note: `Xuất kho đơn bán`,
+            createdBy: userId,
+          },
+        ],
+        { session },
+      );
+    }
+
+    const [salesOrder] = await SalesOrder.create(
+      [
+        {
+          _id: orderId,
+          orderCode: (body.orderCode || generateOrderCode()).toUpperCase(),
+          customerId,
+          customerName,
+          customerPhone,
+          items,
+          grandTotal,
+          paidAmount,
+          debtAmount,
+          paymentMethod: body.paymentMethod,
+          paymentStatus: paymentStatusFromAmounts(grandTotal, paidAmount),
+          status: "completed",
+          note: body.note,
+          createdBy: userId,
+        },
+      ],
+      { session },
+    );
+
+    if (customerId && debtAmount > 0) {
+      await Customer.findByIdAndUpdate(
+        customerId,
+        { $inc: { debt: debtAmount } },
+        { session },
+      );
+    }
+
+    await session.commitTransaction();
+    return salesOrder;
+  } catch (err) {
+    await session.abortTransaction();
+    throw err;
+  } finally {
+    session.endSession();
+  }
+};
+
+export const listSalesOrders = async () => {
+  return SalesOrder.find(activeFilter)
+    .populate("customerId", "name phone debt")
+    .populate("items.productId", "name sku stock")
+    .populate("createdBy", "name email")
+    .sort({ createdAt: -1 });
+};
+
+export const getSalesOrderById = async (id) => {
+  const order = await SalesOrder.findOne({ _id: id, ...activeFilter })
+    .populate("customerId", "name phone debt")
+    .populate("items.productId", "name sku stock unit")
+    .populate("createdBy", "name email");
+
+  if (!order) throw createError(404, "Sales order not found");
+  return order;
+};

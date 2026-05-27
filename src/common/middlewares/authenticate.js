@@ -1,7 +1,7 @@
 import jwt from "jsonwebtoken";
 import createError from "../utils/createError.js";
-import { configenv } from "../configs/configenv.js";
 import { User } from "../../modules/user/user.model.js";
+import { configEnv } from "../configs/configenv.js";
 
 const authenticate = async (req, res, next) => {
   try {
@@ -14,7 +14,7 @@ const authenticate = async (req, res, next) => {
       return next(createError(401, "Unauthorized"));
     }
 
-    if (!configenv.JWT_SECRET) {
+    if (!configEnv.JWT_SECRET) {
       return next(createError(500, "JWT_SECRET is not configured"));
     }
 

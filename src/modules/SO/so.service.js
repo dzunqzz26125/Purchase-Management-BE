@@ -23,9 +23,37 @@ export const createSalesOrder = async (body, userId) => {
     let customerPhone = body.customerPhone;
     let customerId = body.customerId || null;
 
-    if (customerId) {
+    // Auto-create or find customer if customerName and customerPhone are entered manually
+    if (!customerId && customerName && customerPhone) {
+      let customer = await Customer.findOne({
+        phone: customerPhone.trim(),
+        userId,
+        deletedAt: null,
+      }).session(session);
+
+      if (!customer) {
+        // Create a new Customer record dynamically
+        const [newCustomer] = await Customer.create(
+          [
+            {
+              name: customerName.trim(),
+              phone: customerPhone.trim(),
+              userId,
+              debt: 0,
+            },
+          ],
+          { session }
+        );
+        customer = newCustomer;
+      }
+
+      customerId = customer._id;
+      customerName = customer.name;
+      customerPhone = customer.phone;
+    } else if (customerId) {
       const customer = await Customer.findOne({
         _id: customerId,
+        userId,
         ...activeFilter,
       }).session(session);
       if (!customer) throw createError(404, "Customer not found");
@@ -54,6 +82,7 @@ export const createSalesOrder = async (body, userId) => {
     for (const item of items) {
       const product = await Product.findOne({
         _id: item.productId,
+        userId,
         ...activeFilter,
       }).session(session);
 
@@ -111,8 +140,8 @@ export const createSalesOrder = async (body, userId) => {
     );
 
     if (customerId && debtAmount > 0) {
-      await Customer.findByIdAndUpdate(
-        customerId,
+      await Customer.findOneAndUpdate(
+        { _id: customerId, userId },
         { $inc: { debt: debtAmount } },
         { session },
       );
@@ -128,20 +157,80 @@ export const createSalesOrder = async (body, userId) => {
   }
 };
 
-export const listSalesOrders = async () => {
-  return SalesOrder.find(activeFilter)
+export const listSalesOrders = async (userId) => {
+  return SalesOrder.find({ ...activeFilter, createdBy: userId })
     .populate("customerId", "name phone debt")
     .populate("items.productId", "name sku stock")
     .populate("createdBy", "name email")
     .sort({ createdAt: -1 });
 };
 
-export const getSalesOrderById = async (id) => {
-  const order = await SalesOrder.findOne({ _id: id, ...activeFilter })
+export const getSalesOrderById = async (id, userId) => {
+  const order = await SalesOrder.findOne({ _id: id, createdBy: userId, ...activeFilter })
     .populate("customerId", "name phone debt")
     .populate("items.productId", "name sku stock unit")
     .populate("createdBy", "name email");
 
   if (!order) throw createError(404, "Sales order not found");
   return order;
+};
+
+export const softDeleteSalesOrder = async (id, userId) => {
+  const session = await mongoose.startSession();
+  session.startTransaction();
+  try {
+    const so = await SalesOrder.findOne({ _id: id, createdBy: userId, deletedAt: null }).session(session);
+    if (!so) throw createError(404, "Sales order not found");
+
+    if (so.status === "completed") {
+      // Revert stock changes
+      for (const item of so.items) {
+        if (item.qty > 0) {
+          const product = await Product.findOneAndUpdate(
+            { _id: item.productId, userId },
+            { $inc: { stock: item.qty } },
+            { new: true, session }
+          );
+          if (product) {
+            await StockHistory.create(
+              [
+                {
+                  productId: item.productId,
+                  type: "import",
+                  qty: item.qty,
+                  before: product.stock - item.qty,
+                  after: product.stock,
+                  referenceType: "sale",
+                  referenceId: so._id,
+                  note: `Hoàn tác xuất kho do xóa đơn SO ${so.orderCode}`,
+                  createdBy: userId,
+                },
+              ],
+              { session }
+            );
+          }
+        }
+      }
+
+      // Revert customer debt
+      if (so.customerId && so.debtAmount > 0) {
+        await Customer.findOneAndUpdate(
+          { _id: so.customerId, userId },
+          { $inc: { debt: -so.debtAmount } },
+          { session }
+        );
+      }
+    }
+
+    so.deletedAt = new Date();
+    await so.save({ session });
+
+    await session.commitTransaction();
+    return so;
+  } catch (err) {
+    await session.abortTransaction();
+    throw err;
+  } finally {
+    session.endSession();
+  }
 };

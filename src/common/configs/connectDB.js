@@ -1,16 +1,12 @@
 import mongoose from "mongoose";
+import { configenv } from "./configEnv.js";
 
 const connectDB = async () => {
   try {
-    if (!process.env.MONGODB_URI) {
-      throw new Error("Missing MONGODB_URI");
-    }
-
-    await mongoose.connect(process.env.MONGODB_URI);
-
-    console.log("✅ MongoDB connected");
+    await mongoose.connect(configenv.MONGODB_URI);
+    console.log("MongoDB connected");
   } catch (error) {
-    console.error("❌ MongoDB error:", error.message);
+    console.error("MongoDB error:", error.message);
     throw error;
   }
 };

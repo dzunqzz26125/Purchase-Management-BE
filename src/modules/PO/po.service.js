@@ -23,6 +23,7 @@ const calcItems = (items) =>
 export const createPurchaseOrder = async (body, userId) => {
   const provider = await Provider.findOne({
     _id: body.providerId,
+    userId,
     ...activeFilter,
   });
   if (!provider) throw createError(404, "Provider not found");
@@ -30,6 +31,7 @@ export const createPurchaseOrder = async (body, userId) => {
   const productIds = body.items.map((i) => i.productId);
   const products = await Product.find({
     _id: { $in: productIds },
+    userId,
     ...activeFilter,
   });
 
@@ -69,6 +71,7 @@ export const completePurchaseOrder = async (poId, body, userId) => {
   try {
     const po = await PurchaseOrder.findOne({
       _id: poId,
+      createdBy: userId,
       ...activeFilter,
       status: { $in: ["created", "checking"] },
     }).session(session);
@@ -100,7 +103,7 @@ export const completePurchaseOrder = async (poId, body, userId) => {
       if (qtyReceived <= 0) continue;
 
       const product = await Product.findOneAndUpdate(
-        { _id: item.productId, ...activeFilter },
+        { _id: item.productId, userId, ...activeFilter },
         { $inc: { stock: qtyReceived } },
         { new: true, session },
       );
@@ -146,8 +149,8 @@ export const completePurchaseOrder = async (poId, body, userId) => {
     await po.save({ session });
 
     if (debtAmount > 0) {
-      await Provider.findByIdAndUpdate(
-        po.providerId,
+      await Provider.findOneAndUpdate(
+        { _id: po.providerId, userId },
         { $inc: { debt: debtAmount } },
         { session },
       );
@@ -163,19 +166,80 @@ export const completePurchaseOrder = async (poId, body, userId) => {
   }
 };
 
-export const listPurchaseOrders = async (query = {}) => {
-  return PurchaseOrder.find({ ...activeFilter, ...query })
+export const listPurchaseOrders = async (userId, query = {}) => {
+  return PurchaseOrder.find({ ...activeFilter, createdBy: userId, ...query })
     .populate("providerId", "name phone debt")
     .populate("createdBy", "name email")
     .sort({ createdAt: -1 });
 };
 
-export const getPurchaseOrderById = async (id) => {
-  const po = await PurchaseOrder.findOne({ _id: id, ...activeFilter })
+export const getPurchaseOrderById = async (id, userId) => {
+  const po = await PurchaseOrder.findOne({ _id: id, createdBy: userId, ...activeFilter })
     .populate("providerId", "name phone debt email")
     .populate("items.productId", "name sku stock unit")
     .populate("createdBy", "name email");
 
   if (!po) throw createError(404, "Purchase order not found");
   return po;
+};
+
+export const softDeletePurchaseOrder = async (id, userId) => {
+  const session = await mongoose.startSession();
+  session.startTransaction();
+  try {
+    const po = await PurchaseOrder.findOne({ _id: id, createdBy: userId, deletedAt: null }).session(session);
+    if (!po) throw createError(404, "Purchase order not found");
+
+    if (po.status === "completed") {
+      // Revert stock changes
+      for (const item of po.items) {
+        if (item.qtyReceived > 0) {
+          const product = await Product.findOneAndUpdate(
+            { _id: item.productId, userId },
+            { $inc: { stock: -item.qtyReceived } },
+            { new: true, session }
+          );
+          if (product) {
+            await StockHistory.create(
+              [
+                {
+                  productId: item.productId,
+                  type: "export",
+                  qty: item.qtyReceived,
+                  before: product.stock + item.qtyReceived,
+                  after: product.stock,
+                  referenceType: "purchase",
+                  referenceId: po._id,
+                  batchCode: po.batchCode,
+                  note: `Hoàn tác nhập kho do xóa đơn PO ${po.batchCode}`,
+                  createdBy: userId,
+                },
+              ],
+              { session }
+            );
+          }
+        }
+      }
+
+      // Revert provider debt
+      if (po.debtAmount > 0) {
+        await Provider.findOneAndUpdate(
+          { _id: po.providerId, userId },
+          { $inc: { debt: -po.debtAmount } },
+          { session }
+        );
+      }
+    }
+
+    po.deletedAt = new Date();
+    await po.save({ session });
+
+    await session.commitTransaction();
+    return po;
+  } catch (err) {
+    await session.abortTransaction();
+    throw err;
+  } finally {
+    session.endSession();
+  }
 };

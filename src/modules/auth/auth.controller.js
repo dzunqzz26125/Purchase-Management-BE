@@ -3,6 +3,9 @@ import handleAsync from "../../common/utils/handleAsync.js";
 import { User } from "../user/user.model.js";
 import { configenv } from "../../common/configs/configenv.js";
 import createError from "../../common/utils/createError.js";
+import crypto from "crypto";
+import { sendVerificationEmail } from "../../common/services/mailService.js";
+
 
 // REGISTER
 export const registerAuth = handleAsync(async (req, res, next) => {
@@ -19,11 +22,17 @@ export const registerAuth = handleAsync(async (req, res, next) => {
   }
 
   // 2. Tạo user (password sẽ được hash ở model)
+  const token = crypto.randomBytes(32).toString("hex");
   const newUser = await User.create({
     email,
     password,
     name,
+    isVerified: false,
+    verificationToken: token,
   });
+
+  // Gửi mail xác thực (chạy nền)
+  sendVerificationEmail(email, name, token);
 
   // 3. Ẩn password
   newUser.password = undefined;
@@ -31,7 +40,7 @@ export const registerAuth = handleAsync(async (req, res, next) => {
   res.status(201).json({
     success: true,
     statusCode: 201,
-    message: "Đăng ký thành công",
+    message: "Đăng ký thành công. Vui lòng kiểm tra email để xác nhận tài khoản.",
     data: newUser,
   });
 });
@@ -56,6 +65,15 @@ export const loginAuth = handleAsync(async (req, res, next) => {
       success: false,
       statusCode: 400,
       message: "Email hoặc mật khẩu không đúng",
+    });
+  }
+
+  // Kiểm tra xác thực email
+  if (!existUser.isVerified) {
+    return res.status(400).json({
+      success: false,
+      statusCode: 400,
+      message: "Tài khoản chưa được xác nhận. Vui lòng kiểm tra email để xác nhận kích hoạt tài khoản.",
     });
   }
 
@@ -128,3 +146,63 @@ export const logoutAuth = handleAsync(async (req, res) => {
     data: null,
   });
 });
+
+export const verifyAuth = handleAsync(async (req, res, next) => {
+  const { token } = req.query;
+
+  if (!token) {
+    return res.status(400).send("<h1>Lỗi xác thực</h1><p>Mã token không hợp lệ.</p>");
+  }
+
+  const user = await User.findOne({ verificationToken: token });
+  if (!user) {
+    return res.status(400).send("<h1>Lỗi xác thực</h1><p>Mã xác thực không hợp lệ hoặc tài khoản đã được kích hoạt.</p>");
+  }
+
+  user.isVerified = true;
+  user.verificationToken = undefined;
+  await user.save();
+
+  const feUrl = configenv.FE_PORT || "http://localhost:5173";
+  res.redirect(`${feUrl}/login?verified=true`);
+});
+
+export const updateProfile = handleAsync(async (req, res, next) => {
+  const { name, email, phoneNumber, address, password } = req.body;
+  const userId = req.user._id;
+
+  const user = await User.findById(userId);
+  if (!user) {
+    return next(createError(404, "Không tìm thấy người dùng"));
+  }
+
+  if (email && email !== user.email) {
+    const existUser = await User.findOne({ email });
+    if (existUser) {
+      return res.status(400).json({
+        success: false,
+        statusCode: 400,
+        message: "Email đã tồn tại",
+      });
+    }
+    user.email = email;
+  }
+
+  if (name) user.name = name;
+  if (phoneNumber !== undefined) user.phoneNumber = phoneNumber;
+  if (address !== undefined) user.address = address;
+  if (password) {
+    user.password = password;
+  }
+
+  await user.save();
+  user.password = undefined;
+
+  res.status(200).json({
+    success: true,
+    statusCode: 200,
+    message: "Cập nhật thông tin hồ sơ thành công",
+    data: user,
+  });
+});
+

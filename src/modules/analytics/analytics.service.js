@@ -2,12 +2,29 @@ import { Customer } from "../customer/customer.model.js";
 import { Product } from "../product/product.model.js";
 import { Provider } from "../Provider/provider.model.js";
 import { SalesOrder } from "../SO/so.model.js";
+import { PurchaseOrder } from "../PO/po.model.js";
+import { StockHistory } from "../Stock history/stohis.model.js";
 
 const activeFilter = { deletedAt: null };
 
-export const getDashboardAnalytics = async () => {
-  const now = new Date();
-  const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
+export const getDashboardAnalytics = async (filterParams = {}) => {
+  const { startDate, endDate } = filterParams;
+
+  let dateQuery = {};
+  if (startDate || endDate) {
+    dateQuery = { createdAt: {} };
+    if (startDate) dateQuery.createdAt.$gte = new Date(startDate);
+    if (endDate) {
+      const end = new Date(endDate);
+      end.setHours(23, 59, 59, 999);
+      dateQuery.createdAt.$lte = end;
+    }
+  } else {
+    // Default to start of current month
+    const now = new Date();
+    const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
+    dateQuery = { createdAt: { $gte: startOfMonth } };
+  }
 
   const [
     products,
@@ -16,14 +33,15 @@ export const getDashboardAnalytics = async () => {
     providerDebtAgg,
     customerDebtAgg,
     topProductsAgg,
-    monthlyRevenueAgg,
+    periodRevenueAgg,
+    periodImportedAgg,
   ] = await Promise.all([
     Product.countDocuments(activeFilter),
     Product.countDocuments({
       ...activeFilter,
       $expr: { $lte: ["$stock", { $ifNull: ["$minStock", 10] }] },
     }),
-    SalesOrder.countDocuments({ ...activeFilter, status: "completed" }),
+    SalesOrder.countDocuments({ ...activeFilter, status: "completed", ...dateQuery }),
     Provider.aggregate([
       { $match: activeFilter },
       { $group: { _id: null, total: { $sum: "$debt" } } },
@@ -33,7 +51,7 @@ export const getDashboardAnalytics = async () => {
       { $group: { _id: null, total: { $sum: "$debt" } } },
     ]),
     SalesOrder.aggregate([
-      { $match: { ...activeFilter, status: "completed" } },
+      { $match: { ...activeFilter, status: "completed", ...dateQuery } },
       { $unwind: "$items" },
       {
         $group: {
@@ -68,7 +86,7 @@ export const getDashboardAnalytics = async () => {
         $match: {
           ...activeFilter,
           status: "completed",
-          createdAt: { $gte: startOfMonth },
+          ...dateQuery,
         },
       },
       {
@@ -76,6 +94,23 @@ export const getDashboardAnalytics = async () => {
           _id: null,
           revenue: { $sum: "$grandTotal" },
           collected: { $sum: "$paidAmount" },
+          orders: { $sum: 1 },
+        },
+      },
+    ]),
+    PurchaseOrder.aggregate([
+      {
+        $match: {
+          ...activeFilter,
+          status: "completed",
+          ...dateQuery,
+        },
+      },
+      {
+        $group: {
+          _id: null,
+          imported: { $sum: "$actualTotal" },
+          paid: { $sum: "$paidAmount" },
           orders: { $sum: 1 },
         },
       },
@@ -104,9 +139,15 @@ export const getDashboardAnalytics = async () => {
     { $sort: { totalStock: -1 } },
   ]);
 
-  const monthly = monthlyRevenueAgg[0] || {
+  const periodSO = periodRevenueAgg[0] || {
     revenue: 0,
     collected: 0,
+    orders: 0,
+  };
+
+  const periodPO = periodImportedAgg[0] || {
+    imported: 0,
+    paid: 0,
     orders: 0,
   };
 
@@ -117,15 +158,63 @@ export const getDashboardAnalytics = async () => {
       completedSalesOrders: salesOrders,
       providerDebt: providerDebtAgg[0]?.total || 0,
       customerDebt: customerDebtAgg[0]?.total || 0,
-      monthlyRevenue: monthly.revenue,
-      monthlyCollected: monthly.collected,
-      monthlyOrders: monthly.orders,
+      
+      // SO stats
+      periodRevenue: periodSO.revenue,
+      periodCollected: periodSO.collected,
+      periodOrders: periodSO.orders,
+      
+      // PO stats
+      periodImported: periodPO.imported,
+      periodPaidToProviders: periodPO.paid,
+      periodPOCount: periodPO.orders,
+
+      // Backward compatibility for monthly legacy dashboard layout
+      monthlyRevenue: periodSO.revenue,
+      monthlyCollected: periodSO.collected,
+      monthlyOrders: periodSO.orders,
     },
     topProducts: topProductsAgg,
     stockByCategory,
     debtReport: {
       payables: providerDebtAgg[0]?.total || 0,
       receivables: customerDebtAgg[0]?.total || 0,
+    },
+  };
+};
+
+export const getPaginatedActivities = async ({ page = 1, limit = 5, startDate, endDate }) => {
+  let dateQuery = {};
+  if (startDate || endDate) {
+    dateQuery = { createdAt: {} };
+    if (startDate) dateQuery.createdAt.$gte = new Date(startDate);
+    if (endDate) {
+      const end = new Date(endDate);
+      end.setHours(23, 59, 59, 999);
+      dateQuery.createdAt.$lte = end;
+    }
+  }
+
+  const query = { ...dateQuery };
+  const skip = (page - 1) * limit;
+
+  const [activities, total] = await Promise.all([
+    StockHistory.find(query)
+      .populate("productId", "name sku unit")
+      .populate("createdBy", "name")
+      .sort({ createdAt: -1 })
+      .skip(skip)
+      .limit(limit),
+    StockHistory.countDocuments(query),
+  ]);
+
+  return {
+    activities,
+    pagination: {
+      total,
+      page,
+      limit,
+      pages: Math.ceil(total / limit),
     },
   };
 };

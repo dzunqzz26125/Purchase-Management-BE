@@ -31,6 +31,11 @@ const customerSchema = new Schema(
       min: 0,
     },
     note: { type: String, trim: true, maxlength: 500 },
+    userId: {
+      type: Schema.Types.ObjectId,
+      ref: "User",
+      required: true,
+    },
     deletedAt: { type: Date, default: null },
   },
   { timestamps: true, versionKey: false },

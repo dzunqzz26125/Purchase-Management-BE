@@ -3,6 +3,7 @@ import handleAsync from "../../common/utils/handleAsync.js";
 import { StockHistory } from "./stohis.model.js";
 
 export const createStockHistory = handleAsync(async (req, res) => {
+  req.body.createdBy = req.user._id;
   const stockHistory = await StockHistory.create(req.body);
   res
     .status(201)
@@ -17,7 +18,11 @@ export const createStockHistory = handleAsync(async (req, res) => {
 });
 
 export const getStockHistories = handleAsync(async (req, res) => {
-  const stockHistories = await StockHistory.find();
+  const stockHistories = await StockHistory.find({ createdBy: req.user._id })
+    .populate("productId", "name sku unit")
+    .populate("createdBy", "name")
+    .sort({ createdAt: -1 });
+
   res
     .status(200)
     .json(
@@ -31,7 +36,9 @@ export const getStockHistories = handleAsync(async (req, res) => {
 });
 
 export const getStockHistoryDetail = handleAsync(async (req, res) => {
-  const stockHistory = await StockHistory.findById(req.params.id);
+  const stockHistory = await StockHistory.findOne({ _id: req.params.id, createdBy: req.user._id })
+    .populate("productId", "name sku unit")
+    .populate("createdBy", "name");
 
   if (!stockHistory) {
     return res

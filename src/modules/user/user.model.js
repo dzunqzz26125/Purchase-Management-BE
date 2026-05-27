@@ -25,6 +25,13 @@ const schemaUser = mongoose.Schema(
       type: Boolean,
       default: false,
     },
+    isVerified: {
+      type: Boolean,
+      default: false,
+    },
+    verificationToken: {
+      type: String,
+    },
     address: String,
     phoneNumber: Number,
   },

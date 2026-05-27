@@ -3,8 +3,26 @@ import handleAsync from "../../common/utils/handleAsync.js";
 import * as analyticsService from "./analytics.service.js";
 
 export const getAnalytics = handleAsync(async (req, res) => {
-  const data = await analyticsService.getDashboardAnalytics();
+  const { startDate, endDate } = req.query;
+  const data = await analyticsService.getDashboardAnalytics({ startDate, endDate });
   res
     .status(200)
     .json(createResponse(true, 200, "Lấy báo cáo thành công", data));
+});
+
+export const getActivities = handleAsync(async (req, res) => {
+  const page = parseInt(req.query.page) || 1;
+  const limit = parseInt(req.query.limit) || 5;
+  const { startDate, endDate } = req.query;
+
+  const data = await analyticsService.getPaginatedActivities({
+    page,
+    limit,
+    startDate,
+    endDate,
+  });
+
+  res
+    .status(200)
+    .json(createResponse(true, 200, "Lấy nhật ký hoạt động thành công", data));
 });

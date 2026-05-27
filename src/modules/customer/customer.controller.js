@@ -2,9 +2,10 @@ import createResponse from "../../common/utils/createResponse.js";
 import handleAsync from "../../common/utils/handleAsync.js";
 import { Customer } from "./customer.model.js";
 
-const activeFilter = { deletedAt: null };
+const activeFilter = (userId) => ({ deletedAt: null, userId });
 
 export const createCustomer = handleAsync(async (req, res) => {
+  req.body.userId = req.user._id;
   const customer = await Customer.create(req.body);
   res
     .status(201)
@@ -12,7 +13,7 @@ export const createCustomer = handleAsync(async (req, res) => {
 });
 
 export const getCustomers = handleAsync(async (req, res) => {
-  const customers = await Customer.find(activeFilter).sort({ createdAt: -1 });
+  const customers = await Customer.find(activeFilter(req.user._id)).sort({ createdAt: -1 });
   res
     .status(200)
     .json(
@@ -23,7 +24,7 @@ export const getCustomers = handleAsync(async (req, res) => {
 export const getCustomerDetail = handleAsync(async (req, res) => {
   const customer = await Customer.findOne({
     _id: req.params.id,
-    ...activeFilter,
+    ...activeFilter(req.user._id),
   });
   if (!customer) {
     return res
@@ -39,7 +40,7 @@ export const getCustomerDetail = handleAsync(async (req, res) => {
 
 export const updateCustomer = handleAsync(async (req, res) => {
   const customer = await Customer.findOneAndUpdate(
-    { _id: req.params.id, ...activeFilter },
+    { _id: req.params.id, ...activeFilter(req.user._id) },
     req.body,
     { new: true, runValidators: true },
   );
@@ -57,7 +58,7 @@ export const updateCustomer = handleAsync(async (req, res) => {
 
 export const softDeleteCustomer = handleAsync(async (req, res) => {
   const customer = await Customer.findOneAndUpdate(
-    { _id: req.params.id, ...activeFilter },
+    { _id: req.params.id, ...activeFilter(req.user._id) },
     { deletedAt: new Date() },
     { new: true },
   );

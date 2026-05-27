@@ -23,6 +23,11 @@ const ProviderSchema = new Schema(
     note: { type: String, trim: true, maxlength: 200 },
     /** Amount we still owe the supplier */
     debt: { type: Number, default: 0, min: 0 },
+    userId: {
+      type: Schema.Types.ObjectId,
+      ref: "User",
+      required: true,
+    },
     deletedAt: { type: Date, default: null },
   },
   { timestamps: true, versionKey: false },

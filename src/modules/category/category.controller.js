@@ -1,16 +1,25 @@
 import createResponse from "../../common/utils/createResponse.js";
 import handleAsync from "../../common/utils/handleAsync.js";
 import { Category } from "./category.model.js";
+import { Provider } from "../Provider/provider.model.js";
 
 export const createCategory = handleAsync(async (req, res) => {
   const category = await Category.create(req.body);
+  const populated = await Category.findById(category._id).populate(
+    "providerId",
+    "name phone",
+  );
   res
     .status(201)
-    .json(createResponse(true, 201, "Category created successfully", category));
+    .json(
+      createResponse(true, 201, "Category created successfully", populated),
+    );
 });
-
 export const getCategories = handleAsync(async (req, res) => {
-  const categories = await Category.find();
+  const categories = await Category.find({ deletedAt: null }).populate(
+    "providerId",
+    "name phone",
+  );
   res
     .status(200)
     .json(
@@ -24,7 +33,11 @@ export const getCategories = handleAsync(async (req, res) => {
 });
 
 export const getCategoryDetail = handleAsync(async (req, res) => {
-  const category = await Category.findById(req.params.id);
+  const category = await Category.findOne({
+    _id: req.params.id,
+    deletedAt: null,
+    userId: req.user._id,
+  }).populate("providerId", "name phone");
   if (!category) {
     return res
       .status(404)
@@ -38,24 +51,26 @@ export const getCategoryDetail = handleAsync(async (req, res) => {
 });
 
 export const updateCategory = handleAsync(async (req, res) => {
-  const category = await Category.findByIdAndUpdate(req.params.id, req.body, {
-    new: true,
-  });
+  const category = await Category.findOneAndUpdate(
+    { _id: req.params.id, deletedAt: null, userId: req.user._id },
+    req.body,
+    { new: true },
+  ).populate("providerId", "name phone");
   res
     .status(200)
     .json(createResponse(true, 200, "Category updated successfully", category));
 });
 
 export const deleteCategory = handleAsync(async (req, res) => {
-  await Category.findByIdAndDelete(req.params.id);
+  await Category.findOneAndDelete({ _id: req.params.id, userId: req.user._id });
   res
     .status(200)
     .json(createResponse(true, 200, "Category deleted successfully"));
 });
 
 export const softDeleteCategory = handleAsync(async (req, res) => {
-  const category = await Category.findByIdAndUpdate(
-    req.params.id,
+  const category = await Category.findOneAndUpdate(
+    { _id: req.params.id, userId: req.user._id },
     { deletedAt: new Date() },
     { new: true },
   );
@@ -67,8 +82,8 @@ export const softDeleteCategory = handleAsync(async (req, res) => {
 });
 
 export const restoreCategory = handleAsync(async (req, res) => {
-  const category = await Category.findByIdAndUpdate(
-    req.params.id,
+  const category = await Category.findOneAndUpdate(
+    { _id: req.params.id, userId: req.user._id },
     { deletedAt: null },
     { new: true },
   );

@@ -16,6 +16,16 @@ const productSchema = new Schema(
       ref: "Category",
       required: true,
     },
+    providerId: {
+      type: Schema.Types.ObjectId,
+      ref: "Provider",
+      required: true,
+    },
+    userId: {
+      type: Schema.Types.ObjectId,
+      ref: "User",
+      required: true,
+    },
     unit: {
       type: String,
       required: true,

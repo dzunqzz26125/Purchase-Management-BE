@@ -1,13 +1,11 @@
 import jwt from "jsonwebtoken";
 import handleAsync from "../../common/utils/handleAsync.js";
 import { User } from "../user/user.model.js";
-import { configenv } from "../../common/configs/configenv.js";
 import createError from "../../common/utils/createError.js";
 import crypto from "crypto";
 import { sendVerificationEmail } from "../../common/services/mailService.js";
 
 
-// REGISTER
 export const registerAuth = handleAsync(async (req, res, next) => {
   const { email, password, name } = req.body;
 
@@ -49,7 +47,7 @@ export const registerAuth = handleAsync(async (req, res, next) => {
 export const loginAuth = handleAsync(async (req, res, next) => {
   const { email, password } = req.body;
 
-  if (!configenv.JWT_SECRET || !configenv.JWT_REFRESH_SECRET) {
+  if (!configenv.JWT_SECRET || !configEnv.JWT_REFRESH_SECRET) {
     return next(
       createError(
         500,
@@ -91,13 +89,13 @@ export const loginAuth = handleAsync(async (req, res, next) => {
   const accessToken = jwt.sign(
     { userId: existUser._id, role: existUser.role },
     configenv.JWT_SECRET,
-    { expiresIn: "1h" },
+    { expiresIn: "1h" }
   );
 
   const refreshToken = jwt.sign(
     { userId: existUser._id },
     configenv.JWT_REFRESH_SECRET,
-    { expiresIn: "15d" },
+    { expiresIn: "15d" }
   );
 
   // 4. Ẩn password
@@ -110,14 +108,14 @@ export const loginAuth = handleAsync(async (req, res, next) => {
     secure: isProd,
     sameSite: isProd ? "strict" : "lax",
     maxAge: 24 * 60 * 60 * 1000,
-  })
+  });
 
   res.cookie("refreshToken", refreshToken, {
     httpOnly: true,
     secure: isProd,
     sameSite: isProd ? "strict" : "lax",
     maxAge: 15 * 24 * 60 * 60 * 1000,
-  })
+  });
 
   res.status(200).json({
     success: true,

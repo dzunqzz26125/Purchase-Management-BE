@@ -11,13 +11,15 @@ const populateProvider = { path: "providerId", select: "name" };
 export const createProduct = handleAsync(async (req, res) => {
   req.body.userId = req.user._id;
 
-  // Auto generate SKU if empty or missing
   if (!req.body.sku) {
     req.body.sku = generateSKU();
   }
 
   if (!req.body.providerId && req.body.categoryId) {
-    const category = await Category.findOne({ _id: req.body.categoryId, userId: req.user._id });
+    const category = await Category.findOne({
+      _id: req.body.categoryId,
+      userId: req.user._id,
+    });
     if (category) {
       req.body.providerId = category.providerId;
     }
@@ -34,7 +36,10 @@ export const createProduct = handleAsync(async (req, res) => {
 });
 
 export const getProducts = handleAsync(async (req, res) => {
-  const baseFilter = req.query.includeDeleted === "true" ? { userId: req.user._id } : { deletedAt: null, userId: req.user._id };
+  const baseFilter =
+    req.query.includeDeleted === "true"
+      ? { userId: req.user._id }
+      : { deletedAt: null, userId: req.user._id };
   const filter = { ...baseFilter };
 
   if (req.query.providerId) {
@@ -51,7 +56,9 @@ export const getProducts = handleAsync(async (req, res) => {
 
   res
     .status(200)
-    .json(createResponse(true, 200, "Lấy danh sách sản phẩm thành công", products));
+    .json(
+      createResponse(true, 200, "Lấy danh sách sản phẩm thành công", products),
+    );
 });
 
 export const getProductDetail = handleAsync(async (req, res) => {
@@ -59,7 +66,9 @@ export const getProductDetail = handleAsync(async (req, res) => {
     _id: req.params.id,
     deletedAt: null,
     userId: req.user._id,
-  }).populate(populateCategory).populate(populateProvider);
+  })
+    .populate(populateCategory)
+    .populate(populateProvider);
 
   if (!product) {
     return res
@@ -69,12 +78,17 @@ export const getProductDetail = handleAsync(async (req, res) => {
 
   res
     .status(200)
-    .json(createResponse(true, 200, "Lấy chi tiết sản phẩm thành công", product));
+    .json(
+      createResponse(true, 200, "Lấy chi tiết sản phẩm thành công", product),
+    );
 });
 
 export const updateProduct = handleAsync(async (req, res) => {
   if (req.body.categoryId) {
-    const category = await Category.findOne({ _id: req.body.categoryId, userId: req.user._id });
+    const category = await Category.findOne({
+      _id: req.body.categoryId,
+      userId: req.user._id,
+    });
     if (category) {
       req.body.providerId = category.providerId;
     }
@@ -83,7 +97,9 @@ export const updateProduct = handleAsync(async (req, res) => {
     { _id: req.params.id, deletedAt: null, userId: req.user._id },
     req.body,
     { new: true, runValidators: true },
-  ).populate(populateCategory).populate(populateProvider);
+  )
+    .populate(populateCategory)
+    .populate(populateProvider);
 
   if (!product) {
     return res
@@ -119,7 +135,9 @@ export const restoreProduct = handleAsync(async (req, res) => {
     { _id: req.params.id, deletedAt: { $ne: null }, userId: req.user._id },
     { deletedAt: null },
     { new: true },
-  ).populate(populateCategory).populate(populateProvider);
+  )
+    .populate(populateCategory)
+    .populate(populateProvider);
 
   if (!product) {
     return res

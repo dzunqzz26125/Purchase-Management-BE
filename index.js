@@ -5,7 +5,7 @@ import connectDB from "./src/common/configs/connectDB.js";
 import errorHandler from "./src/common/middlewares/errorHandler.js";
 import notFoundHandler from "./src/common/middlewares/notfoundHandler.js";
 import router from "./src/routes/index.js";
-import { configEnv } from "./src/common/configs/configenv.js";
+import { configenv } from "./src/common/configs/configenv.js";
 
 const app = express();
 
@@ -30,8 +30,8 @@ app.use("/api", router);
 app.use(notFoundHandler);
 app.use(errorHandler);
 
-app.listen(configEnv.PORT, () => {
+app.listen(configenv.PORT, () => {
   console.log(
-    `Ứng dụng của bạn đang được khởi động trên cổng ${configEnv.PORT}`
+    `Ứng dụng của bạn đang được khởi động trên cổng ${configenv.PORT}`,
   );
 });

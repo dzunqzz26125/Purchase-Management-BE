@@ -31,9 +31,9 @@ const customerSchema = new Schema(
       min: 0,
     },
     note: { type: String, trim: true, maxlength: 500 },
-    userId: {
+    agencyId: {
       type: Schema.Types.ObjectId,
-      ref: "User",
+      ref: "Agency",
       required: true,
     },
     deletedAt: { type: Date, default: null },

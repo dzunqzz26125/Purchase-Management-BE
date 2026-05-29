@@ -21,9 +21,9 @@ const productSchema = new Schema(
       ref: "Provider",
       required: true,
     },
-    userId: {
+    agencyId: {
       type: Schema.Types.ObjectId,
-      ref: "User",
+      ref: "Agency",
       required: true,
     },
     unit: {

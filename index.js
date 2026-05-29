@@ -2,6 +2,7 @@ import cookieParser from "cookie-parser";
 import cors from "cors";
 import express from "express";
 import connectDB from "./src/common/configs/connectDB.js";
+import { corsOptions } from "./src/common/configs/corsOptions.js";
 import errorHandler from "./src/common/middlewares/errorHandler.js";
 import notFoundHandler from "./src/common/middlewares/notfoundHandler.js";
 import router from "./src/routes/index.js";
@@ -11,7 +12,7 @@ const app = express();
 
 connectDB();
 
-app.use(cors());
+app.use(cors(corsOptions));
 
 app.get("/", (req, res) => {
   res.status(200).json({

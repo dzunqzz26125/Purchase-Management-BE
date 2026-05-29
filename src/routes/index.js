@@ -1,5 +1,7 @@
 import { Router } from "express";
+import agencyRouter from "../modules/Agency/agency.route.js";
 import authenticate from "../common/middlewares/authenticate.js";
+import resolveAgency from "../common/middlewares/resolveAgency.js";
 import productRouter from "../modules/product/product.route.js";
 import authRouter from "../modules/auth/auth.route.js";
 import categoryRouter from "../modules/category/category.route.js";
@@ -28,6 +30,7 @@ router.get("/", (req, res) => {
       resources: [
         "/api/products",
         "/api/categories",
+        "/api/agencies",
         "/api/providers",
         "/api/customers",
         "/api/purchase-orders",
@@ -39,10 +42,12 @@ router.get("/", (req, res) => {
   });
 });
 
-router.use("/customers", customerRouter);
 router.use("/auth", authRouter);
 
 router.use(authenticate);
+router.use(resolveAgency);
+router.use("/agencies", agencyRouter);
+router.use("/customers", customerRouter);
 router.use("/products", productRouter);
 router.use("/categories", categoryRouter);
 router.use("/providers", providerRouter);

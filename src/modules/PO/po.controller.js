@@ -9,6 +9,7 @@ export const createPurchaseOrder = handleAsync(async (req, res) => {
   const purchaseOrder = await poService.createPurchaseOrder(
     req.body,
     req.user._id,
+    req.agency._id,
   );
   res
     .status(201)
@@ -70,6 +71,7 @@ export const completePurchaseOrder = handleAsync(async (req, res) => {
     req.params.id,
     req.body,
     req.user._id,
+    req.agency._id,
   );
   res
     .status(200)
@@ -82,6 +84,7 @@ export const softDeletePurchaseOrder = handleAsync(async (req, res) => {
   const purchaseOrder = await poService.softDeletePurchaseOrder(
     req.params.id,
     req.user._id,
+    req.agency._id,
   );
 
   res

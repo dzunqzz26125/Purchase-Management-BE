@@ -10,7 +10,7 @@ const transporter = nodemailer.createTransport({
 });
 
 export const sendVerificationEmail = async (email, name, token) => {
-  const verifyUrl = `${configenv.FE_PORT || "http://localhost:3000"}/api/auth/verify?token=${token}`;
+  const verifyUrl = `${configenv.BE_URL}/api/auth/verify?token=${token}`;
 
   const mailOptions = {
     from: `"LogiFlow Support" <${configenv.EMAIL_HOST}>`,

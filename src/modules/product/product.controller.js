@@ -9,7 +9,7 @@ const populateCategory = { path: "categoryId", select: "name" };
 const populateProvider = { path: "providerId", select: "name" };
 
 export const createProduct = handleAsync(async (req, res) => {
-  req.body.userId = req.user._id;
+  req.body.agencyId = req.agency._id;
 
   if (!req.body.sku) {
     req.body.sku = generateSKU();
@@ -18,7 +18,7 @@ export const createProduct = handleAsync(async (req, res) => {
   if (!req.body.providerId && req.body.categoryId) {
     const category = await Category.findOne({
       _id: req.body.categoryId,
-      userId: req.user._id,
+      agencyId: req.agency._id,
     });
     if (category) {
       req.body.providerId = category.providerId;
@@ -38,8 +38,8 @@ export const createProduct = handleAsync(async (req, res) => {
 export const getProducts = handleAsync(async (req, res) => {
   const baseFilter =
     req.query.includeDeleted === "true"
-      ? { userId: req.user._id }
-      : { deletedAt: null, userId: req.user._id };
+      ? { agencyId: req.agency._id }
+      : { deletedAt: null, agencyId: req.agency._id };
   const filter = { ...baseFilter };
 
   if (req.query.providerId) {
@@ -65,7 +65,7 @@ export const getProductDetail = handleAsync(async (req, res) => {
   const product = await Product.findOne({
     _id: req.params.id,
     deletedAt: null,
-    userId: req.user._id,
+    agencyId: req.agency._id,
   })
     .populate(populateCategory)
     .populate(populateProvider);
@@ -87,14 +87,14 @@ export const updateProduct = handleAsync(async (req, res) => {
   if (req.body.categoryId) {
     const category = await Category.findOne({
       _id: req.body.categoryId,
-      userId: req.user._id,
+      agencyId: req.agency._id,
     });
     if (category) {
       req.body.providerId = category.providerId;
     }
   }
   const product = await Product.findOneAndUpdate(
-    { _id: req.params.id, deletedAt: null, userId: req.user._id },
+    { _id: req.params.id, deletedAt: null, agencyId: req.agency._id },
     req.body,
     { new: true, runValidators: true },
   )
@@ -114,7 +114,7 @@ export const updateProduct = handleAsync(async (req, res) => {
 
 export const softDeleteProduct = handleAsync(async (req, res) => {
   const product = await Product.findOneAndUpdate(
-    { _id: req.params.id, deletedAt: null, userId: req.user._id },
+    { _id: req.params.id, deletedAt: null, agencyId: req.agency._id },
     { deletedAt: new Date() },
     { new: true },
   );
@@ -132,7 +132,7 @@ export const softDeleteProduct = handleAsync(async (req, res) => {
 
 export const restoreProduct = handleAsync(async (req, res) => {
   const product = await Product.findOneAndUpdate(
-    { _id: req.params.id, deletedAt: { $ne: null }, userId: req.user._id },
+    { _id: req.params.id, deletedAt: { $ne: null }, agencyId: req.agency._id },
     { deletedAt: null },
     { new: true },
   )

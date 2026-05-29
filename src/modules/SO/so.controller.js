@@ -6,7 +6,7 @@ import * as soService from "./so.service.js";
 const activeFilter = { deletedAt: null };
 
 export const createSalesOrder = handleAsync(async (req, res) => {
-  const salesOrder = await soService.createSalesOrder(req.body, req.user._id);
+  const salesOrder = await soService.createSalesOrder(req.body, req.user._id, req.agency._id);
   res
     .status(201)
     .json(createResponse(true, 201, "Tạo đơn bán thành công", salesOrder));
@@ -54,6 +54,7 @@ export const softDeleteSalesOrder = handleAsync(async (req, res) => {
   const salesOrder = await soService.softDeleteSalesOrder(
     req.params.id,
     req.user._id,
+    req.agency._id,
   );
 
   res

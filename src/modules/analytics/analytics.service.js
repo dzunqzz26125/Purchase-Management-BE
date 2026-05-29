@@ -7,7 +7,7 @@ import { StockHistory } from "../Stock history/stohis.model.js";
 
 const activeFilter = { deletedAt: null };
 
-export const getDashboardAnalytics = async (filterParams = {}) => {
+export const getDashboardAnalytics = async (userId, agencyId, filterParams = {}) => {
   const { startDate, endDate } = filterParams;
 
   let dateQuery = {};
@@ -20,11 +20,16 @@ export const getDashboardAnalytics = async (filterParams = {}) => {
       dateQuery.createdAt.$lte = end;
     }
   } else {
-    // Default to start of current month
     const now = new Date();
     const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
     dateQuery = { createdAt: { $gte: startOfMonth } };
   }
+
+  const productFilter = { ...activeFilter, agencyId };
+  const providerFilter = { ...activeFilter, agencyId };
+  const customerFilter = { ...activeFilter, agencyId };
+  const salesOrderFilter = { ...activeFilter, createdBy: userId };
+  const purchaseOrderFilter = { ...activeFilter, createdBy: userId };
 
   const [
     products,
@@ -36,22 +41,22 @@ export const getDashboardAnalytics = async (filterParams = {}) => {
     periodRevenueAgg,
     periodImportedAgg,
   ] = await Promise.all([
-    Product.countDocuments(activeFilter),
+    Product.countDocuments(productFilter),
     Product.countDocuments({
-      ...activeFilter,
+      ...productFilter,
       $expr: { $lte: ["$stock", { $ifNull: ["$minStock", 10] }] },
     }),
-    SalesOrder.countDocuments({ ...activeFilter, status: "completed", ...dateQuery }),
+    SalesOrder.countDocuments({ ...salesOrderFilter, status: "completed", ...dateQuery }),
     Provider.aggregate([
-      { $match: activeFilter },
+      { $match: providerFilter },
       { $group: { _id: null, total: { $sum: "$debt" } } },
     ]),
     Customer.aggregate([
-      { $match: activeFilter },
+      { $match: customerFilter },
       { $group: { _id: null, total: { $sum: "$debt" } } },
     ]),
     SalesOrder.aggregate([
-      { $match: { ...activeFilter, status: "completed", ...dateQuery } },
+      { $match: { ...salesOrderFilter, status: "completed", ...dateQuery } },
       { $unwind: "$items" },
       {
         $group: {
@@ -84,7 +89,7 @@ export const getDashboardAnalytics = async (filterParams = {}) => {
     SalesOrder.aggregate([
       {
         $match: {
-          ...activeFilter,
+          ...salesOrderFilter,
           status: "completed",
           ...dateQuery,
         },
@@ -101,7 +106,7 @@ export const getDashboardAnalytics = async (filterParams = {}) => {
     PurchaseOrder.aggregate([
       {
         $match: {
-          ...activeFilter,
+          ...purchaseOrderFilter,
           status: "completed",
           ...dateQuery,
         },
@@ -118,7 +123,7 @@ export const getDashboardAnalytics = async (filterParams = {}) => {
   ]);
 
   const stockByCategory = await Product.aggregate([
-    { $match: activeFilter },
+    { $match: productFilter },
     {
       $lookup: {
         from: "categories",
@@ -183,7 +188,7 @@ export const getDashboardAnalytics = async (filterParams = {}) => {
   };
 };
 
-export const getPaginatedActivities = async ({ page = 1, limit = 5, startDate, endDate }) => {
+export const getPaginatedActivities = async (userId, { page = 1, limit = 5, startDate, endDate }) => {
   let dateQuery = {};
   if (startDate || endDate) {
     dateQuery = { createdAt: {} };
@@ -195,7 +200,7 @@ export const getPaginatedActivities = async ({ page = 1, limit = 5, startDate, e
     }
   }
 
-  const query = { ...dateQuery };
+  const query = { createdBy: userId, ...dateQuery };
   const skip = (page - 1) * limit;
 
   const [activities, total] = await Promise.all([

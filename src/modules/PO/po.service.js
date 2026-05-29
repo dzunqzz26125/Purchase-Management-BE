@@ -20,10 +20,10 @@ const calcItems = (items) =>
     };
   });
 
-export const createPurchaseOrder = async (body, userId) => {
+export const createPurchaseOrder = async (body, userId, agencyId) => {
   const provider = await Provider.findOne({
     _id: body.providerId,
-    userId,
+    agencyId,
     ...activeFilter,
   });
   if (!provider) throw createError(404, "Provider not found");
@@ -31,7 +31,7 @@ export const createPurchaseOrder = async (body, userId) => {
   const productIds = body.items.map((i) => i.productId);
   const products = await Product.find({
     _id: { $in: productIds },
-    userId,
+    agencyId,
     ...activeFilter,
   });
 
@@ -64,7 +64,7 @@ export const createPurchaseOrder = async (body, userId) => {
   });
 };
 
-export const completePurchaseOrder = async (poId, body, userId) => {
+export const completePurchaseOrder = async (poId, body, userId, agencyId) => {
   const session = await mongoose.startSession();
   session.startTransaction();
 
@@ -103,7 +103,7 @@ export const completePurchaseOrder = async (poId, body, userId) => {
       if (qtyReceived <= 0) continue;
 
       const product = await Product.findOneAndUpdate(
-        { _id: item.productId, userId, ...activeFilter },
+        { _id: item.productId, agencyId, ...activeFilter },
         { $inc: { stock: qtyReceived } },
         { new: true, session },
       );
@@ -150,7 +150,7 @@ export const completePurchaseOrder = async (poId, body, userId) => {
 
     if (debtAmount > 0) {
       await Provider.findOneAndUpdate(
-        { _id: po.providerId, userId },
+        { _id: po.providerId, agencyId },
         { $inc: { debt: debtAmount } },
         { session },
       );
@@ -183,7 +183,7 @@ export const getPurchaseOrderById = async (id, userId) => {
   return po;
 };
 
-export const softDeletePurchaseOrder = async (id, userId) => {
+export const softDeletePurchaseOrder = async (id, userId, agencyId) => {
   const session = await mongoose.startSession();
   session.startTransaction();
   try {
@@ -195,7 +195,7 @@ export const softDeletePurchaseOrder = async (id, userId) => {
       for (const item of po.items) {
         if (item.qtyReceived > 0) {
           const product = await Product.findOneAndUpdate(
-            { _id: item.productId, userId },
+            { _id: item.productId, agencyId },
             { $inc: { stock: -item.qtyReceived } },
             { new: true, session }
           );
@@ -224,7 +224,7 @@ export const softDeletePurchaseOrder = async (id, userId) => {
       // Revert provider debt
       if (po.debtAmount > 0) {
         await Provider.findOneAndUpdate(
-          { _id: po.providerId, userId },
+          { _id: po.providerId, agencyId },
           { $inc: { debt: -po.debtAmount } },
           { session }
         );

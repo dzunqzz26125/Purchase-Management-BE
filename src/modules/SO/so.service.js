@@ -14,7 +14,7 @@ const paymentStatusFromAmounts = (grandTotal, paidAmount) => {
   return "partial";
 };
 
-export const createSalesOrder = async (body, userId) => {
+export const createSalesOrder = async (body, userId, agencyId) => {
   const session = await mongoose.startSession();
   session.startTransaction();
 
@@ -27,7 +27,7 @@ export const createSalesOrder = async (body, userId) => {
     if (!customerId && customerName && customerPhone) {
       let customer = await Customer.findOne({
         phone: customerPhone.trim(),
-        userId,
+        agencyId,
         deletedAt: null,
       }).session(session);
 
@@ -37,7 +37,7 @@ export const createSalesOrder = async (body, userId) => {
             {
               name: customerName.trim(),
               phone: customerPhone.trim(),
-              userId,
+              agencyId,
               debt: 0,
             },
           ],
@@ -52,7 +52,7 @@ export const createSalesOrder = async (body, userId) => {
     } else if (customerId) {
       const customer = await Customer.findOne({
         _id: customerId,
-        userId,
+        agencyId,
         ...activeFilter,
       }).session(session);
       if (!customer) throw createError(404, "Customer not found");
@@ -81,7 +81,7 @@ export const createSalesOrder = async (body, userId) => {
     for (const item of items) {
       const product = await Product.findOne({
         _id: item.productId,
-        userId,
+        agencyId,
         ...activeFilter,
       }).session(session);
 
@@ -140,7 +140,7 @@ export const createSalesOrder = async (body, userId) => {
 
     if (customerId && debtAmount > 0) {
       await Customer.findOneAndUpdate(
-        { _id: customerId, userId },
+        { _id: customerId, agencyId },
         { $inc: { debt: debtAmount } },
         { session },
       );
@@ -178,7 +178,7 @@ export const getSalesOrderById = async (id, userId) => {
   return order;
 };
 
-export const softDeleteSalesOrder = async (id, userId) => {
+export const softDeleteSalesOrder = async (id, userId, agencyId) => {
   const session = await mongoose.startSession();
   session.startTransaction();
   try {
@@ -193,7 +193,7 @@ export const softDeleteSalesOrder = async (id, userId) => {
       for (const item of so.items) {
         if (item.qty > 0) {
           const product = await Product.findOneAndUpdate(
-            { _id: item.productId, userId },
+            { _id: item.productId, agencyId },
             { $inc: { stock: item.qty } },
             { new: true, session },
           );
@@ -220,7 +220,7 @@ export const softDeleteSalesOrder = async (id, userId) => {
 
       if (so.customerId && so.debtAmount > 0) {
         await Customer.findOneAndUpdate(
-          { _id: so.customerId, userId },
+          { _id: so.customerId, agencyId },
           { $inc: { debt: -so.debtAmount } },
           { session },
         );

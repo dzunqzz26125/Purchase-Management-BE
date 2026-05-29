@@ -3,7 +3,7 @@ import handleAsync from "../../common/utils/handleAsync.js";
 import { Provider } from "./provider.model.js";
 
 export const createProvider = handleAsync(async (req, res) => {
-  req.body.userId = req.user._id;
+  req.body.agencyId = req.agency._id;
   const provider = await Provider.create(req.body);
   res
     .status(201)
@@ -12,7 +12,9 @@ export const createProvider = handleAsync(async (req, res) => {
 
 export const getProviders = handleAsync(async (req, res) => {
   const filter =
-    req.query.includeDeleted === "true" ? { userId: req.user._id } : { deletedAt: null, userId: req.user._id };
+    req.query.includeDeleted === "true"
+      ? { agencyId: req.agency._id }
+      : { deletedAt: null, agencyId: req.agency._id };
   const providers = await Provider.find(filter).sort({ createdAt: -1 });
   res
     .status(200)
@@ -25,7 +27,7 @@ export const getProviderDetail = handleAsync(async (req, res) => {
   const provider = await Provider.findOne({
     _id: req.params.id,
     deletedAt: null,
-    userId: req.user._id,
+    agencyId: req.agency._id,
   });
   if (!provider) {
     return res
@@ -41,7 +43,7 @@ export const getProviderDetail = handleAsync(async (req, res) => {
 
 export const updateProvider = handleAsync(async (req, res) => {
   const provider = await Provider.findOneAndUpdate(
-    { _id: req.params.id, deletedAt: null, userId: req.user._id },
+    { _id: req.params.id, deletedAt: null, agencyId: req.agency._id },
     req.body,
     {
       new: true,
@@ -62,7 +64,7 @@ export const updateProvider = handleAsync(async (req, res) => {
 
 export const softDeleteProvider = handleAsync(async (req, res) => {
   const provider = await Provider.findOneAndUpdate(
-    { _id: req.params.id, deletedAt: null, userId: req.user._id },
+    { _id: req.params.id, deletedAt: null, agencyId: req.agency._id },
     { deletedAt: new Date() },
     { new: true },
   );
@@ -82,7 +84,7 @@ export const softDeleteProvider = handleAsync(async (req, res) => {
 
 export const restoreProvider = handleAsync(async (req, res) => {
   const provider = await Provider.findOneAndUpdate(
-    { _id: req.params.id, deletedAt: { $ne: null }, userId: req.user._id },
+    { _id: req.params.id, deletedAt: { $ne: null }, agencyId: req.agency._id },
     { deletedAt: null },
     { new: true },
   );

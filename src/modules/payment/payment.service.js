@@ -7,7 +7,7 @@ import { Payment } from "./payment.model.js";
 
 const activeFilter = { deletedAt: null };
 
-export const settlePartyDebt = async (body, userId) => {
+export const settlePartyDebt = async (body, userId, agencyId) => {
   const session = await mongoose.startSession();
   session.startTransaction();
 
@@ -17,6 +17,7 @@ export const settlePartyDebt = async (body, userId) => {
     if (partyType === "provider") {
       const provider = await Provider.findOne({
         _id: partyId,
+        agencyId,
         ...activeFilter,
       }).session(session);
 
@@ -52,6 +53,7 @@ export const settlePartyDebt = async (body, userId) => {
     if (partyType === "customer") {
       const customer = await Customer.findOne({
         _id: partyId,
+        agencyId,
         ...activeFilter,
       }).session(session);
 
@@ -93,8 +95,8 @@ export const settlePartyDebt = async (body, userId) => {
   }
 };
 
-export const listPayments = async (filters = {}) => {
-  return Payment.find({ ...activeFilter, ...filters })
+export const listPayments = async (userId, filters = {}) => {
+  return Payment.find({ ...activeFilter, createdBy: userId, ...filters })
     .populate("createdBy", "name email")
     .sort({ createdAt: -1 });
 };

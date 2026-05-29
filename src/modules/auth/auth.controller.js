@@ -4,9 +4,11 @@ import { User } from "../user/user.model.js";
 import createError from "../../common/utils/createError.js";
 import crypto from "crypto";
 import { sendVerificationEmail } from "../../common/services/mailService.js";
+import { configenv } from "../../common/configs/configenv.js";
+import { getOrCreateAgencyForUser } from "../Agency/agency.service.js";
 
 export const registerAuth = handleAsync(async (req, res, next) => {
-  const { email, password, name } = req.body;
+  const { email, password, name, phoneNumber } = req.body;
 
   const existUser = await User.findOne({ email });
   if (existUser) {
@@ -22,11 +24,17 @@ export const registerAuth = handleAsync(async (req, res, next) => {
     email,
     password,
     name,
+    phoneNumber: phoneNumber ? Number(phoneNumber) : undefined,
     isVerified: false,
     verificationToken: token,
   });
 
   sendVerificationEmail(email, name, token);
+
+  await getOrCreateAgencyForUser(newUser, {
+    name: `${name} - Đại lý`,
+    phone: phoneNumber,
+  });
 
   newUser.password = undefined;
 
@@ -42,7 +50,7 @@ export const registerAuth = handleAsync(async (req, res, next) => {
 export const loginAuth = handleAsync(async (req, res, next) => {
   const { email, password } = req.body;
 
-  if (!configenv.JWT_SECRET || !configEnv.JWT_REFRESH_SECRET) {
+  if (!configenv.JWT_SECRET || !configenv.JWT_REFRESH_SECRET) {
     return next(
       createError(
         500,

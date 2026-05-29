@@ -2,10 +2,10 @@ import createResponse from "../../common/utils/createResponse.js";
 import handleAsync from "../../common/utils/handleAsync.js";
 import { Customer } from "./customer.model.js";
 
-const activeFilter = (userId) => ({ deletedAt: null, userId });
+const activeFilter = (agencyId) => ({ deletedAt: null, agencyId });
 
 export const createCustomer = handleAsync(async (req, res) => {
-  req.body.userId = req.user._id;
+  req.body.agencyId = req.agency._id;
   const customer = await Customer.create(req.body);
   res
     .status(201)
@@ -13,7 +13,7 @@ export const createCustomer = handleAsync(async (req, res) => {
 });
 
 export const getCustomers = handleAsync(async (req, res) => {
-  const customers = await Customer.find(activeFilter(req.user._id)).sort({ createdAt: -1 });
+  const customers = await Customer.find(activeFilter(req.agency._id)).sort({ createdAt: -1 });
   res
     .status(200)
     .json(
@@ -24,7 +24,7 @@ export const getCustomers = handleAsync(async (req, res) => {
 export const getCustomerDetail = handleAsync(async (req, res) => {
   const customer = await Customer.findOne({
     _id: req.params.id,
-    ...activeFilter(req.user._id),
+    ...activeFilter(req.agency._id),
   });
   if (!customer) {
     return res

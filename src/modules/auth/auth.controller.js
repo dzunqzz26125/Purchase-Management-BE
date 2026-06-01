@@ -3,12 +3,44 @@ import handleAsync from "../../common/utils/handleAsync.js";
 import { User } from "../user/user.model.js";
 import createError from "../../common/utils/createError.js";
 import crypto from "crypto";
-import { sendVerificationEmail } from "../../common/services/mailService.js";
+import { sendVerificationEmail, isEmailConfigured } from "../../common/services/mailService.js";
 import { configenv } from "../../common/configs/configenv.js";
 import { getOrCreateAgencyForUser } from "../Agency/agency.service.js";
+import { Agency } from "../Agency/agency.model.js";
 
-export const registerAuth = handleAsync(async (req, res, next) => {
+const mapEmailSendError = (error) => {
+  const msg = error?.message || "";
+  if (
+    msg.includes("535") ||
+    msg.includes("BadCredentials") ||
+    msg.includes("Invalid login")
+  ) {
+    return "Không gửi được email xác thực: Gmail từ chối đăng nhập SMTP. Bạn cần dùng Gmail App Password (16 ký tự), không phải mật khẩu đăng nhập Gmail. Tạo tại Google Account → Bảo mật → Xác minh 2 bước → Mật khẩu ứng dụng.";
+  }
+  if (msg.includes("Thiếu EMAIL")) {
+    return "Email chưa được cấu hình trên server (EMAIL_USER / EMAIL_PASSWORD trong .env).";
+  }
+  return "Không gửi được email xác thực. Vui lòng kiểm tra cấu hình SMTP và thử lại.";
+};
+
+const rollbackRegistration = async (userId) => {
+  await Promise.all([
+    User.findByIdAndDelete(userId),
+    Agency.deleteOne({ owner: userId }),
+  ]);
+};
+
+export const registerAuth = handleAsync(async (req, res) => {
   const { email, password, name, phoneNumber } = req.body;
+
+  if (!isEmailConfigured()) {
+    return res.status(503).json({
+      success: false,
+      statusCode: 503,
+      message:
+        "Hệ thống email chưa được cấu hình. Vui lòng liên hệ quản trị viên.",
+    });
+  }
 
   const existUser = await User.findOne({ email });
   if (existUser) {
@@ -29,7 +61,18 @@ export const registerAuth = handleAsync(async (req, res, next) => {
     verificationToken: token,
   });
 
-  sendVerificationEmail(email, name, token);
+  try {
+    await sendVerificationEmail(email, name, token);
+  } catch (error) {
+    console.error("[Mail] Register verification failed:", error.message);
+    await rollbackRegistration(newUser._id);
+    return res.status(503).json({
+      success: false,
+      statusCode: 503,
+      message: mapEmailSendError(error),
+      ...(configenv.NODE_ENV === "development" && { debug: error.message }),
+    });
+  }
 
   await getOrCreateAgencyForUser(newUser, {
     name: `${name} - Đại lý`,
@@ -144,7 +187,7 @@ export const logoutAuth = handleAsync(async (req, res) => {
   });
 });
 
-export const verifyAuth = handleAsync(async (req, res, next) => {
+export const verifyAuth = handleAsync(async (req, res) => {
   const { token } = req.query;
 
   if (!token) {
@@ -168,6 +211,58 @@ export const verifyAuth = handleAsync(async (req, res, next) => {
 
   const feUrl = configenv.FE_PORT || "http://localhost:5173";
   res.redirect(`${feUrl}/login?verified=true`);
+});
+
+export const resendVerification = handleAsync(async (req, res) => {
+  const { email } = req.body;
+
+  if (!isEmailConfigured()) {
+    return res.status(503).json({
+      success: false,
+      statusCode: 503,
+      message: "Hệ thống email chưa được cấu hình.",
+    });
+  }
+
+  const user = await User.findOne({ email });
+  if (!user) {
+    return res.status(200).json({
+      success: true,
+      statusCode: 200,
+      message:
+        "Nếu email tồn tại và chưa xác thực, chúng tôi đã gửi lại link kích hoạt.",
+    });
+  }
+
+  if (user.isVerified) {
+    return res.status(400).json({
+      success: false,
+      statusCode: 400,
+      message: "Tài khoản này đã được xác thực. Bạn có thể đăng nhập.",
+    });
+  }
+
+  const token = crypto.randomBytes(32).toString("hex");
+  user.verificationToken = token;
+  await user.save();
+
+  try {
+    await sendVerificationEmail(user.email, user.name, token);
+  } catch (error) {
+    console.error("[Mail] Resend verification failed:", error.message);
+    return res.status(503).json({
+      success: false,
+      statusCode: 503,
+      message: mapEmailSendError(error),
+      ...(configenv.NODE_ENV === "development" && { debug: error.message }),
+    });
+  }
+
+  res.status(200).json({
+    success: true,
+    statusCode: 200,
+    message: "Đã gửi lại email xác thực. Vui lòng kiểm tra hộp thư.",
+  });
 });
 
 export const updateProfile = handleAsync(async (req, res, next) => {

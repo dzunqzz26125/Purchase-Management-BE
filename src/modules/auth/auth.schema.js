@@ -11,3 +11,7 @@ export const loginAuthSchema = z.object({
   email: z.string().trim().toLowerCase().email("Email không hợp lệ"),
   password: z.string().min(6, "Mật khẩu tối thiểu 6 ký tự"),
 });
+
+export const resendVerificationSchema = z.object({
+  email: z.string().trim().toLowerCase().email("Email không hợp lệ"),
+});

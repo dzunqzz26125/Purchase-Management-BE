@@ -10,12 +10,25 @@ import { Agency } from "../Agency/agency.model.js";
 
 const mapEmailSendError = (error) => {
   const msg = error?.message || "";
+  const code = error?.code || "";
+  const responseCode = error?.responseCode;
   if (
     msg.includes("535") ||
     msg.includes("BadCredentials") ||
-    msg.includes("Invalid login")
+    msg.includes("Invalid login") ||
+    code === "EAUTH" ||
+    responseCode === 535
   ) {
     return "Không gửi được email xác thực: Gmail từ chối đăng nhập SMTP. Bạn cần dùng Gmail App Password (16 ký tự), không phải mật khẩu đăng nhập Gmail. Tạo tại Google Account → Bảo mật → Xác minh 2 bước → Mật khẩu ứng dụng.";
+  }
+  if (
+    code === "ECONNECTION" ||
+    code === "ETIMEDOUT" ||
+    code === "ESOCKET" ||
+    code === "EHOSTUNREACH" ||
+    code === "ENOTFOUND"
+  ) {
+    return "Không gửi được email xác thực: Server không kết nối được SMTP (timeout/blocked). Nếu bạn deploy trên Render, hãy thử SMTP_PORT=465 (SSL) hoặc dùng dịch vụ email qua HTTP (SendGrid/Mailgun/Brevo).";
   }
   if (msg.includes("Thiếu EMAIL")) {
     return "Email chưa được cấu hình trên server (EMAIL_USER / EMAIL_PASSWORD trong .env).";
@@ -64,13 +77,25 @@ export const registerAuth = handleAsync(async (req, res) => {
   try {
     await sendVerificationEmail(email, name, token);
   } catch (error) {
-    console.error("[Mail] Register verification failed:", error.message);
+    console.error("[Mail] Register verification failed:", {
+      message: error?.message,
+      code: error?.code,
+      responseCode: error?.responseCode,
+      stack: error?.stack,
+    });
     await rollbackRegistration(newUser._id);
     return res.status(503).json({
       success: false,
       statusCode: 503,
       message: mapEmailSendError(error),
-      ...(configenv.NODE_ENV === "development" && { debug: error.message }),
+      debug:
+        configenv.NODE_ENV === "development"
+          ? {
+              message: error?.message,
+              code: error?.code,
+              responseCode: error?.responseCode,
+            }
+          : undefined,
     });
   }
 
@@ -188,7 +213,10 @@ export const logoutAuth = handleAsync(async (req, res) => {
 });
 
 export const verifyAuth = handleAsync(async (req, res) => {
-  const { token } = req.query;
+  const token = String(req.query.token || "")
+    .trim()
+    // some mail clients can wrap/encode; normalize spaces to plus
+    .replace(/\s/g, "");
 
   if (!token) {
     return res
@@ -201,7 +229,7 @@ export const verifyAuth = handleAsync(async (req, res) => {
     return res
       .status(400)
       .send(
-        "<h1>Lỗi xác thực</h1><p>Mã xác thực không hợp lệ hoặc tài khoản đã được kích hoạt.</p>",
+        "<h1>Lỗi xác thực</h1><p>Mã xác thực không hợp lệ hoặc đã được thay thế bằng mã mới (do bạn bấm gửi lại email xác thực). Vui lòng quay lại trang đăng nhập và bấm <strong>Gửi lại email xác thực</strong>.</p>",
       );
   }
 
@@ -242,19 +270,36 @@ export const resendVerification = handleAsync(async (req, res) => {
     });
   }
 
-  const token = crypto.randomBytes(32).toString("hex");
-  user.verificationToken = token;
-  await user.save();
+  // IMPORTANT:
+  // Don't rotate token on resend; rotating makes old email link invalid
+  // and confuses users. Only generate if missing.
+  const token = user.verificationToken || crypto.randomBytes(32).toString("hex");
+  if (!user.verificationToken) {
+    user.verificationToken = token;
+    await user.save();
+  }
 
   try {
     await sendVerificationEmail(user.email, user.name, token);
   } catch (error) {
-    console.error("[Mail] Resend verification failed:", error.message);
+    console.error("[Mail] Resend verification failed:", {
+      message: error?.message,
+      code: error?.code,
+      responseCode: error?.responseCode,
+      stack: error?.stack,
+    });
     return res.status(503).json({
       success: false,
       statusCode: 503,
       message: mapEmailSendError(error),
-      ...(configenv.NODE_ENV === "development" && { debug: error.message }),
+      debug:
+        configenv.NODE_ENV === "development"
+          ? {
+              message: error?.message,
+              code: error?.code,
+              responseCode: error?.responseCode,
+            }
+          : undefined,
     });
   }
 

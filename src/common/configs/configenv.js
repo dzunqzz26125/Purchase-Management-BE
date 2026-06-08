@@ -24,5 +24,8 @@ export const configenv = {
   EMAIL_FROM: process.env.EMAIL_FROM,
   SMTP_HOST: process.env.SMTP_HOST || "smtp.gmail.com",
   SMTP_PORT: process.env.SMTP_PORT || "587",
+  EMAIL_PROVIDER: process.env.EMAIL_PROVIDER || "",
+  BREVO_API_KEY: process.env.BREVO_API_KEY,
+  RESEND_API_KEY: process.env.RESEND_API_KEY,
+  EMAIL_FROM_NAME: process.env.EMAIL_FROM_NAME || "LogiFlow Support",
 };
-

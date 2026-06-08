@@ -25,10 +25,17 @@ const StockHistorySchema = new Schema(
     batchCode: { type: String, trim: true, uppercase: true, index: true },
     note: { type: String, trim: true, maxlength: 200 },
     createdBy: { type: Schema.Types.ObjectId, ref: "User", required: true },
+    agencyId: {
+      type: Schema.Types.ObjectId,
+      ref: "Agency",
+      required: true,
+      index: true,
+    },
   },
   { timestamps: true, versionKey: false },
 );
 
 StockHistorySchema.index({ referenceType: 1, referenceId: 1 });
+StockHistorySchema.index({ agencyId: 1, createdAt: -1 });
 
 export const StockHistory = mongoose.model("StockHistory", StockHistorySchema);

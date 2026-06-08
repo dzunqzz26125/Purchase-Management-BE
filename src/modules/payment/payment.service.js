@@ -41,6 +41,7 @@ export const settlePartyDebt = async (body, userId, agencyId) => {
             method,
             note,
             createdBy: userId,
+            agencyId,
           },
         ],
         { session },
@@ -77,6 +78,7 @@ export const settlePartyDebt = async (body, userId, agencyId) => {
             method,
             note,
             createdBy: userId,
+            agencyId,
           },
         ],
         { session },
@@ -95,8 +97,8 @@ export const settlePartyDebt = async (body, userId, agencyId) => {
   }
 };
 
-export const listPayments = async (userId, filters = {}) => {
-  return Payment.find({ ...activeFilter, createdBy: userId, ...filters })
+export const listPayments = async (agencyId, filters = {}) => {
+  return Payment.find({ ...activeFilter, agencyId, ...filters })
     .populate("createdBy", "name email")
     .sort({ createdAt: -1 });
 };

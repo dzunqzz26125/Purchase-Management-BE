@@ -11,6 +11,7 @@ export const providerCreateSchema = z.object({
   email: z.string().email().optional().or(z.literal("")),
   address: z.string().trim().max(200).optional(),
   note: z.string().trim().max(200).optional(),
+  debt: z.coerce.number().min(0).optional(),
 });
 
 export const providerUpdateSchema = providerCreateSchema

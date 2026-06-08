@@ -54,11 +54,17 @@ const SalesOrderSchema = new Schema(
     },
     note: { type: String, trim: true, maxlength: 500 },
     createdBy: { type: Schema.Types.ObjectId, ref: "User", required: true },
+    agencyId: {
+      type: Schema.Types.ObjectId,
+      ref: "Agency",
+      required: true,
+      index: true,
+    },
     deletedAt: { type: Date, default: null },
   },
   { timestamps: true, versionKey: false },
 );
 
-SalesOrderSchema.index({ deletedAt: 1, createdAt: -1 });
+SalesOrderSchema.index({ deletedAt: 1, agencyId: 1, createdAt: -1 });
 
 export const SalesOrder = mongoose.model("SalesOrder", SalesOrderSchema);

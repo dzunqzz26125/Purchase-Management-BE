@@ -12,7 +12,7 @@ export const createDebtPayment = handleAsync(async (req, res) => {
 export const getPayments = handleAsync(async (req, res) => {
   const filters = {};
   if (req.query.partyType) filters.partyType = req.query.partyType;
-  const payments = await paymentService.listPayments(req.user._id, filters);
+  const payments = await paymentService.listPayments(req.agency._id, filters);
   res
     .status(200)
     .json(

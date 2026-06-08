@@ -51,11 +51,17 @@ const paymentSchema = new Schema(
       ref: "User",
       required: true,
     },
+    agencyId: {
+      type: Schema.Types.ObjectId,
+      ref: "Agency",
+      required: true,
+      index: true,
+    },
     deletedAt: { type: Date, default: null },
   },
   { timestamps: true, versionKey: false },
 );
 
-paymentSchema.index({ partyType: 1, partyId: 1, createdAt: -1 });
+paymentSchema.index({ agencyId: 1, partyType: 1, partyId: 1, createdAt: -1 });
 
 export const Payment = mongoose.model("Payment", paymentSchema);

@@ -110,6 +110,7 @@ export const createSalesOrder = async (body, userId, agencyId) => {
             referenceId: orderId,
             note: `Xuất kho đơn bán`,
             createdBy: userId,
+            agencyId,
           },
         ],
         { session },
@@ -133,6 +134,7 @@ export const createSalesOrder = async (body, userId, agencyId) => {
           status: "completed",
           note: body.note,
           createdBy: userId,
+          agencyId,
         },
       ],
       { session },
@@ -156,18 +158,18 @@ export const createSalesOrder = async (body, userId, agencyId) => {
   }
 };
 
-export const listSalesOrders = async (userId) => {
-  return SalesOrder.find({ ...activeFilter, createdBy: userId })
+export const listSalesOrders = async (agencyId) => {
+  return SalesOrder.find({ ...activeFilter, agencyId })
     .populate("customerId", "name phone debt")
     .populate("items.productId", "name sku stock")
     .populate("createdBy", "name email")
     .sort({ createdAt: -1 });
 };
 
-export const getSalesOrderById = async (id, userId) => {
+export const getSalesOrderById = async (id, agencyId) => {
   const order = await SalesOrder.findOne({
     _id: id,
-    createdBy: userId,
+    agencyId,
     ...activeFilter,
   })
     .populate("customerId", "name phone debt")
@@ -184,7 +186,7 @@ export const softDeleteSalesOrder = async (id, userId, agencyId) => {
   try {
     const so = await SalesOrder.findOne({
       _id: id,
-      createdBy: userId,
+      agencyId,
       deletedAt: null,
     }).session(session);
     if (!so) throw createError(404, "Sales order not found");
@@ -210,6 +212,7 @@ export const softDeleteSalesOrder = async (id, userId, agencyId) => {
                   referenceId: so._id,
                   note: `Hoàn tác xuất kho do xóa đơn SO ${so.orderCode}`,
                   createdBy: userId,
+                  agencyId,
                 },
               ],
               { session },

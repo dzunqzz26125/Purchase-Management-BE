@@ -19,7 +19,7 @@ export const createPurchaseOrder = handleAsync(async (req, res) => {
 });
 
 export const getPurchaseOrders = handleAsync(async (req, res) => {
-  const purchaseOrders = await poService.listPurchaseOrders(req.user._id);
+  const purchaseOrders = await poService.listPurchaseOrders(req.agency._id);
   res
     .status(200)
     .json(
@@ -33,7 +33,7 @@ export const getPurchaseOrders = handleAsync(async (req, res) => {
 });
 
 export const getPurchaseOrderDetail = handleAsync(async (req, res) => {
-  const purchaseOrder = await poService.getPurchaseOrderById(req.params.id, req.user._id);
+  const purchaseOrder = await poService.getPurchaseOrderById(req.params.id, req.agency._id);
   res
     .status(200)
     .json(
@@ -48,7 +48,7 @@ export const getPurchaseOrderDetail = handleAsync(async (req, res) => {
 
 export const updatePurchaseOrder = handleAsync(async (req, res) => {
   const purchaseOrder = await PurchaseOrder.findOneAndUpdate(
-    { _id: req.params.id, createdBy: req.user._id, ...activeFilter, status: { $ne: "completed" } },
+    { _id: req.params.id, agencyId: req.agency._id, ...activeFilter, status: { $ne: "completed" } },
     req.body,
     { new: true, runValidators: true },
   );
@@ -94,7 +94,7 @@ export const softDeletePurchaseOrder = handleAsync(async (req, res) => {
 
 export const restorePurchaseOrder = handleAsync(async (req, res) => {
   const purchaseOrder = await PurchaseOrder.findOneAndUpdate(
-    { _id: req.params.id, createdBy: req.user._id, deletedAt: { $ne: null } },
+    { _id: req.params.id, agencyId: req.agency._id, deletedAt: { $ne: null } },
     { deletedAt: null },
     { new: true },
   );

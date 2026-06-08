@@ -39,6 +39,16 @@ export const createPurchaseOrder = async (body, userId, agencyId) => {
     throw createError(400, "One or more products not found");
   }
 
+  const wrongProvider = products.filter(
+    (p) => p.providerId.toString() !== body.providerId.toString(),
+  );
+  if (wrongProvider.length > 0) {
+    throw createError(
+      400,
+      "Một hoặc nhiều sản phẩm không thuộc nhà cung cấp đã chọn",
+    );
+  }
+
   const items = calcItems(body.items);
   const expectedTotal = items.reduce((sum, i) => sum + i.total, 0);
   const paidAmount = body.paidAmount || 0;
@@ -49,7 +59,7 @@ export const createPurchaseOrder = async (body, userId, agencyId) => {
 
   const debtAmount = expectedTotal - paidAmount;
 
-  return PurchaseOrder.create({
+  const po = await PurchaseOrder.create({
     batchCode: (body.batchCode || generateBatchCode()).toUpperCase(),
     providerId: body.providerId,
     items,
@@ -61,7 +71,17 @@ export const createPurchaseOrder = async (body, userId, agencyId) => {
     note: body.note,
     createdBy: userId,
     status: "created",
+    agencyId,
   });
+
+  if (debtAmount > 0) {
+    await Provider.findOneAndUpdate(
+      { _id: body.providerId, agencyId },
+      { $inc: { debt: debtAmount } },
+    );
+  }
+
+  return po;
 };
 
 export const completePurchaseOrder = async (poId, body, userId, agencyId) => {
@@ -71,7 +91,7 @@ export const completePurchaseOrder = async (poId, body, userId, agencyId) => {
   try {
     const po = await PurchaseOrder.findOne({
       _id: poId,
-      createdBy: userId,
+      agencyId,
       ...activeFilter,
       status: { $in: ["created", "checking"] },
     }).session(session);
@@ -125,6 +145,7 @@ export const completePurchaseOrder = async (poId, body, userId, agencyId) => {
             batchCode: po.batchCode,
             note: `Nhập kho từ PO ${po.batchCode}`,
             createdBy: userId,
+            agencyId,
           },
         ],
         { session },
@@ -133,7 +154,9 @@ export const completePurchaseOrder = async (poId, body, userId, agencyId) => {
 
     const paidAmount =
       body.paidAmount !== undefined ? body.paidAmount : po.paidAmount;
+    const previousDebtOnPo = po.debtAmount || 0;
     const debtAmount = Math.max(0, actualTotal - paidAmount);
+    const debtDelta = debtAmount - previousDebtOnPo;
 
     if (paidAmount > actualTotal) {
       throw createError(400, "paidAmount cannot exceed actualTotal");
@@ -148,10 +171,10 @@ export const completePurchaseOrder = async (poId, body, userId, agencyId) => {
     po.completedAt = new Date();
     await po.save({ session });
 
-    if (debtAmount > 0) {
+    if (debtDelta !== 0) {
       await Provider.findOneAndUpdate(
         { _id: po.providerId, agencyId },
-        { $inc: { debt: debtAmount } },
+        { $inc: { debt: debtDelta } },
         { session },
       );
     }
@@ -166,15 +189,15 @@ export const completePurchaseOrder = async (poId, body, userId, agencyId) => {
   }
 };
 
-export const listPurchaseOrders = async (userId, query = {}) => {
-  return PurchaseOrder.find({ ...activeFilter, createdBy: userId, ...query })
+export const listPurchaseOrders = async (agencyId, query = {}) => {
+  return PurchaseOrder.find({ ...activeFilter, agencyId, ...query })
     .populate("providerId", "name phone debt")
     .populate("createdBy", "name email")
     .sort({ createdAt: -1 });
 };
 
-export const getPurchaseOrderById = async (id, userId) => {
-  const po = await PurchaseOrder.findOne({ _id: id, createdBy: userId, ...activeFilter })
+export const getPurchaseOrderById = async (id, agencyId) => {
+  const po = await PurchaseOrder.findOne({ _id: id, agencyId, ...activeFilter })
     .populate("providerId", "name phone debt email")
     .populate("items.productId", "name sku stock unit")
     .populate("createdBy", "name email");
@@ -187,7 +210,7 @@ export const softDeletePurchaseOrder = async (id, userId, agencyId) => {
   const session = await mongoose.startSession();
   session.startTransaction();
   try {
-    const po = await PurchaseOrder.findOne({ _id: id, createdBy: userId, deletedAt: null }).session(session);
+    const po = await PurchaseOrder.findOne({ _id: id, agencyId, deletedAt: null }).session(session);
     if (!po) throw createError(404, "Purchase order not found");
 
     if (po.status === "completed") {
@@ -213,6 +236,7 @@ export const softDeletePurchaseOrder = async (id, userId, agencyId) => {
                   batchCode: po.batchCode,
                   note: `Hoàn tác nhập kho do xóa đơn PO ${po.batchCode}`,
                   createdBy: userId,
+                  agencyId,
                 },
               ],
               { session }
@@ -221,14 +245,14 @@ export const softDeletePurchaseOrder = async (id, userId, agencyId) => {
         }
       }
 
-      // Revert provider debt
-      if (po.debtAmount > 0) {
-        await Provider.findOneAndUpdate(
-          { _id: po.providerId, agencyId },
-          { $inc: { debt: -po.debtAmount } },
-          { session }
-        );
-      }
+    }
+
+    if (po.debtAmount > 0) {
+      await Provider.findOneAndUpdate(
+        { _id: po.providerId, agencyId },
+        { $inc: { debt: -po.debtAmount } },
+        { session },
+      );
     }
 
     po.deletedAt = new Date();

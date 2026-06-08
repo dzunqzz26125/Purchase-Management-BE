@@ -28,8 +28,8 @@ export const getDashboardAnalytics = async (userId, agencyId, filterParams = {})
   const productFilter = { ...activeFilter, agencyId };
   const providerFilter = { ...activeFilter, agencyId };
   const customerFilter = { ...activeFilter, agencyId };
-  const salesOrderFilter = { ...activeFilter, createdBy: userId };
-  const purchaseOrderFilter = { ...activeFilter, createdBy: userId };
+  const salesOrderFilter = { ...activeFilter, agencyId };
+  const purchaseOrderFilter = { ...activeFilter, agencyId };
 
   const [
     products,
@@ -188,7 +188,7 @@ export const getDashboardAnalytics = async (userId, agencyId, filterParams = {})
   };
 };
 
-export const getPaginatedActivities = async (userId, { page = 1, limit = 5, startDate, endDate }) => {
+export const getPaginatedActivities = async (agencyId, { page = 1, limit = 5, startDate, endDate }) => {
   let dateQuery = {};
   if (startDate || endDate) {
     dateQuery = { createdAt: {} };
@@ -200,7 +200,7 @@ export const getPaginatedActivities = async (userId, { page = 1, limit = 5, star
     }
   }
 
-  const query = { createdBy: userId, ...dateQuery };
+  const query = { agencyId, ...dateQuery };
   const skip = (page - 1) * limit;
 
   const [activities, total] = await Promise.all([

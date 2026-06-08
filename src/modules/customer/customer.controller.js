@@ -13,11 +13,18 @@ export const createCustomer = handleAsync(async (req, res) => {
 });
 
 export const getCustomers = handleAsync(async (req, res) => {
-  const customers = await Customer.find(activeFilter(req.agency._id)).sort({ createdAt: -1 });
+  const customers = await Customer.find(activeFilter(req.agency._id)).sort({
+    createdAt: -1,
+  });
   res
     .status(200)
     .json(
-      createResponse(true, 200, "Lấy danh sách khách hàng thành công", customers),
+      createResponse(
+        true,
+        200,
+        "Lấy danh sách khách hàng thành công",
+        customers,
+      ),
     );
 });
 
@@ -40,7 +47,7 @@ export const getCustomerDetail = handleAsync(async (req, res) => {
 
 export const updateCustomer = handleAsync(async (req, res) => {
   const customer = await Customer.findOneAndUpdate(
-    { _id: req.params.id, ...activeFilter(req.user._id) },
+    { _id: req.params.id, ...activeFilter(req.agency._id) },
     req.body,
     { new: true, runValidators: true },
   );
@@ -58,7 +65,7 @@ export const updateCustomer = handleAsync(async (req, res) => {
 
 export const softDeleteCustomer = handleAsync(async (req, res) => {
   const customer = await Customer.findOneAndUpdate(
-    { _id: req.params.id, ...activeFilter(req.user._id) },
+    { _id: req.params.id, ...activeFilter(req.agency._id) },
     { deletedAt: new Date() },
     { new: true },
   );

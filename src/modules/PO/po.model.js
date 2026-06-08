@@ -43,13 +43,19 @@ const PurchaseOrderSchema = new Schema(
     note: { type: String, trim: true, maxlength: 500 },
     createdBy: { type: Schema.Types.ObjectId, ref: "User", required: true },
     checkedBy: { type: Schema.Types.ObjectId, ref: "User", default: null },
+    agencyId: {
+      type: Schema.Types.ObjectId,
+      ref: "Agency",
+      required: true,
+      index: true,
+    },
     completedAt: { type: Date },
     deletedAt: { type: Date, default: null },
   },
   { timestamps: true, versionKey: false },
 );
 
-PurchaseOrderSchema.index({ deletedAt: 1, status: 1, createdAt: -1 });
+PurchaseOrderSchema.index({ deletedAt: 1, agencyId: 1, status: 1, createdAt: -1 });
 
 export const PurchaseOrder = mongoose.model(
   "PurchaseOrder",

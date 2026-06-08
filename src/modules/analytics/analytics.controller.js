@@ -15,7 +15,7 @@ export const getActivities = handleAsync(async (req, res) => {
   const limit = parseInt(req.query.limit) || 5;
   const { startDate, endDate } = req.query;
 
-  const data = await analyticsService.getPaginatedActivities(req.user._id, {
+  const data = await analyticsService.getPaginatedActivities(req.agency._id, {
     page,
     limit,
     startDate,

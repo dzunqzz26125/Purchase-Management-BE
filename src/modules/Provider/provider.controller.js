@@ -42,9 +42,26 @@ export const getProviderDetail = handleAsync(async (req, res) => {
 });
 
 export const updateProvider = handleAsync(async (req, res) => {
+  const updates = {};
+  const fields = ["name", "phone", "email", "address", "note", "debt"];
+
+  for (const field of fields) {
+    if (req.body[field] !== undefined) {
+      updates[field] = req.body[field];
+    }
+  }
+
+  if (Object.keys(updates).length === 0) {
+    return res.status(400).json({
+      success: false,
+      statusCode: 400,
+      message: "Không có dữ liệu để cập nhật",
+    });
+  }
+
   const provider = await Provider.findOneAndUpdate(
     { _id: req.params.id, deletedAt: null, agencyId: req.agency._id },
-    req.body,
+    { $set: updates },
     {
       new: true,
       runValidators: true,

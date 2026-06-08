@@ -5,7 +5,6 @@ const productSchema = new Schema(
     sku: {
       type: String,
       required: true,
-      unique: true,
     },
     name: {
       type: String,
@@ -67,7 +66,8 @@ const productSchema = new Schema(
 );
 
 productSchema.index({ deletedAt: 1, categoryId: 1 });
-productSchema.index({ sku: 1 });
+productSchema.index({ sku: 1, agencyId: 1 }, { unique: true });
+productSchema.index({ agencyId: 1, providerId: 1, deletedAt: 1 });
 productSchema.index({ stock: 1 });
 
 export const Product = mongoose.model("products", productSchema);

@@ -1,11 +1,7 @@
 import { configenv } from "./configenv.js";
 
 const buildAllowedOrigins = () => {
-  const set = new Set([
-    "http://localhost:5173",
-    "http://127.0.0.1:5173",
-    "https://po-management-app.netlify.app",
-  ]);
+  const set = new Set(["http://localhost:5173", "http://127.0.0.1:5173"]);
 
   const fePort = configenv.FE_PORT?.trim().replace(/\/$/, "");
   if (fePort && fePort !== "*") {

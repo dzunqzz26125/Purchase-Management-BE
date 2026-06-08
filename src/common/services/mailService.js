@@ -3,8 +3,7 @@ import { configenv } from "../configs/configenv.js";
 
 let transporter = null;
 
-const cleanEnv = (value) =>
-  (value ?? "").trim().replace(/^["']|["']$/g, "");
+const cleanEnv = (value) => (value ?? "").trim().replace(/^["']|["']$/g, "");
 
 const normalizeAppPassword = (pass) => pass.replace(/\s/g, "");
 
@@ -28,10 +27,18 @@ export const getEmailConfig = () => {
   };
 };
 
+const resolveProvider = (cfg) => {
+  if (cfg.provider === "brevo" || cfg.provider === "resend") return cfg.provider;
+  if (cfg.brevoApiKey) return "brevo";
+  if (cfg.resendApiKey) return "resend";
+  return "smtp";
+};
+
 export const isEmailConfigured = () => {
   const cfg = getEmailConfig();
-  if (cfg.provider === "brevo") return Boolean(cfg.brevoApiKey && cfg.fromEmail);
-  if (cfg.provider === "resend") return Boolean(cfg.resendApiKey && cfg.fromEmail);
+  const provider = resolveProvider(cfg);
+  if (provider === "brevo") return Boolean(cfg.brevoApiKey && cfg.fromEmail);
+  if (provider === "resend") return Boolean(cfg.resendApiKey && cfg.fromEmail);
   return Boolean(cfg.user && cfg.pass);
 };
 
@@ -108,13 +115,14 @@ const sendViaResend = async ({ to, subject, html }) => {
 
 const sendMail = async ({ to, subject, html }) => {
   const cfg = getEmailConfig();
+  const provider = resolveProvider(cfg);
 
-  if (cfg.provider === "brevo") {
+  if (provider === "brevo") {
     await sendViaBrevo({ to, subject, html });
     return;
   }
 
-  if (cfg.provider === "resend") {
+  if (provider === "resend") {
     await sendViaResend({ to, subject, html });
     return;
   }
@@ -126,6 +134,24 @@ const sendMail = async ({ to, subject, html }) => {
     subject,
     html,
   });
+};
+
+/** Kiểm tra kết nối SMTP/API khi khởi động server (không chặn boot nếu lỗi). */
+export const verifyEmailTransport = async () => {
+  if (!isEmailConfigured()) {
+    return { ok: false, message: "Email chưa cấu hình — đăng ký bỏ qua xác thực email." };
+  }
+
+  const cfg = getEmailConfig();
+  const provider = resolveProvider(cfg);
+
+  if (provider === "smtp") {
+    const transport = getSmtpTransporter();
+    await transport.verify();
+    return { ok: true, message: `SMTP ${cfg.host}:${cfg.port} sẵn sàng.` };
+  }
+
+  return { ok: true, message: `Email provider: ${provider}` };
 };
 
 export const sendVerificationEmail = async (email, token, name) => {

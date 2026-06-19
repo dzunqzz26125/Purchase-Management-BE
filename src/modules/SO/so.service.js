@@ -160,8 +160,8 @@ export const createSalesOrder = async (body, userId, agencyId) => {
 
 export const listSalesOrders = async (agencyId) => {
   return SalesOrder.find({ ...activeFilter, agencyId })
-    .populate("customerId", "name phone debt")
-    .populate("items.productId", "name sku stock")
+    .populate("customerId", "name phone email debt")
+    .populate("items.productId", "name unit")
     .populate("createdBy", "name email")
     .sort({ createdAt: -1 });
 };
@@ -172,8 +172,8 @@ export const getSalesOrderById = async (id, agencyId) => {
     agencyId,
     ...activeFilter,
   })
-    .populate("customerId", "name phone debt")
-    .populate("items.productId", "name sku stock unit")
+    .populate("customerId", "name phone email debt")
+    .populate("items.productId", "name unit")
     .populate("createdBy", "name email");
 
   if (!order) throw createError(404, "Sales order not found");

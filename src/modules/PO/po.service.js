@@ -191,7 +191,8 @@ export const completePurchaseOrder = async (poId, body, userId, agencyId) => {
 
 export const listPurchaseOrders = async (agencyId, query = {}) => {
   return PurchaseOrder.find({ ...activeFilter, agencyId, ...query })
-    .populate("providerId", "name phone debt")
+    .populate("providerId", "name phone email debt")
+    .populate("items.productId", "name unit")
     .populate("createdBy", "name email")
     .sort({ createdAt: -1 });
 };
@@ -199,7 +200,7 @@ export const listPurchaseOrders = async (agencyId, query = {}) => {
 export const getPurchaseOrderById = async (id, agencyId) => {
   const po = await PurchaseOrder.findOne({ _id: id, agencyId, ...activeFilter })
     .populate("providerId", "name phone debt email")
-    .populate("items.productId", "name sku stock unit")
+    .populate("items.productId", "name unit")
     .populate("createdBy", "name email");
 
   if (!po) throw createError(404, "Purchase order not found");
